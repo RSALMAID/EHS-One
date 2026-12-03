@@ -22,6 +22,14 @@ export async function salvarEmpresa(formData: FormData) {
     })
     .eq("id", org.id);
   seErro(PATH, error);
+  if (formData.has("grau")) {
+    const g = Number(formData.get("grau"));
+    const { error: e2 } = await supabase
+      .from("organizations")
+      .update({ cnae: campo(formData, "cnae"), risk_grade: g >= 1 && g <= 4 ? g : null })
+      .eq("id", org.id);
+    seErro(PATH, e2);
+  }
   revalidatePath("/app", "layout");
 }
 

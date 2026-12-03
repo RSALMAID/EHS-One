@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AvisoBanco } from "@/components/AvisoBanco";
+import { Dimensionamento } from "@/components/Dimensionamento";
 import { Erro } from "@/components/Erro";
 import { CARGOS_SESMT } from "@/lib/cipa";
 import { dataBR, hoje } from "@/lib/datas";
@@ -34,6 +35,7 @@ export default async function SesmtPage({ searchParams }: Props) {
       </p>
       <Erro mensagem={erro} />
       <AvisoBanco erros={[falha]} script="0015_cipa_sesmt.sql" />
+      <Dimensionamento orgId={org.id} tipo="sesmt" />
       {porFuncao.length > 0 && (
         <p className="mt-3 text-sm text-slate-700">Em atividade: {porFuncao.map((x) => `${x.n} ${x.l.toLowerCase()}`).join(" · ")}</p>
       )}
