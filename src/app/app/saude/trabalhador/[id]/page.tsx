@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Erro } from "@/components/Erro";
 import { dataBR, hoje } from "@/lib/datas";
+import { AREAS_ACESSO, veAcessos, VERSAO_TERMO } from "@/lib/lgpd";
 import { requireOrg } from "@/lib/org";
 import { lancaAso, RESULTADOS, situacaoExame, TIPOS_ASO, veExames, type ExameFeito, type Exigencia } from "@/lib/saude";
 import { createClient } from "@/lib/supabase/server";
@@ -35,6 +36,25 @@ export default async function ProntuarioPage({ params, searchParams }: Props) {
       : Promise.resolve({ data: [] as Exame[] }),
   ]);
   if (!w) notFound();
+  // LGPD: registra quem abriu o prontuário (sem o script 0028 a chamada só falha, sem atrapalhar).
+  await supabase.rpc("log_health_access", { p_worker: id, p_area: "prontuario" });
+  const [{ data: termo, error: semTermo }, { data: acessos }] = await Promise.all([
+    supabase
+      .from("privacy_consents")
+      .select("accepted_at")
+      .eq("worker_id", id)
+      .eq("term_version", VERSAO_TERMO)
+      .is("revoked_at", null)
+      .maybeSingle(),
+    veAcessos(org.role)
+      ? supabase
+          .from("health_access_log")
+          .select("id, viewer, area, accessed_at")
+          .eq("worker_id", id)
+          .order("accessed_at", { ascending: false })
+          .limit(10)
+      : Promise.resolve({ data: [] as { id: number; viewer: string; area: string; accessed_at: string }[] }),
+  ]);
   const trab = w as unknown as { id: string; full_name: string; job_role_id: string | null; job_roles: { name: string } | null };
   const nomeExame = (eid: string) => tipos?.find((t) => t.id === eid)?.name ?? "";
   const lista = (feitos ?? []) as Exame[];
@@ -46,6 +66,11 @@ export default async function ProntuarioPage({ params, searchParams }: Props) {
       <Link href="/app/saude" className="text-sm text-emerald-700 underline">← Saúde ocupacional</Link>
       <h1 className="mt-3 text-2xl font-bold">{trab.full_name}</h1>
       <p className="text-sm text-slate-600">Cargo: {trab.job_roles?.name ?? "sem cargo"}</p>
+      {!semTermo && (
+        <p className="text-xs text-slate-500">
+          Termo LGPD: {termo ? `aceito em ${dataBR(termo.accepted_at.slice(0, 10))}` : "não aceito no Meu EHS"}
+        </p>
+      )}
       <Erro mensagem={erro} />
 
       <div className="mt-4 flex gap-3">
@@ -140,6 +165,22 @@ export default async function ProntuarioPage({ params, searchParams }: Props) {
             {!lista.length && <li className="px-4 py-4 text-center text-slate-500">Nenhum exame lançado.</li>}
           </ul>
         </>
+      )}
+      {veAcessos(org.role) && !!acessos?.length && (
+        <details className="mt-8 text-sm">
+          <summary className="cursor-pointer font-semibold">Quem abriu este prontuário (LGPD)</summary>
+          <ul className="mt-2 space-y-1 text-xs text-slate-600">
+            {acessos.map((a) => (
+              <li key={a.id}>
+                {new Date(a.accessed_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}
+                {` · ${a.viewer} · ${AREAS_ACESSO[a.area] ?? a.area}`}
+              </li>
+            ))}
+          </ul>
+          <Link href={`/app/saude/acessos?trabalhador=${id}`} className="mt-1 inline-block text-xs text-emerald-700 underline">
+            Ver todos
+          </Link>
+        </details>
       )}
     </div>
   );
