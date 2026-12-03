@@ -64,12 +64,13 @@ export default async function AmbientePage({ searchParams }: Props) {
       <h1 className="titulo">Meio ambiente</h1>
       <p className="mt-1 text-sm text-slate-600">
         Aspectos e impactos ambientais (LAIA) com significância, e o registro dos resíduos gerados e para onde foram.
-        Licenças ambientais ficam em Documentos, com validade.
+        Licenças ambientais e condicionantes têm tela própria.
       </p>
       <Erro mensagem={erro} />
       <div className="mt-4 flex gap-2 text-sm">
         <Link href="/app/ambiente" className={chip(aba === "aspectos")}>Aspectos e impactos</Link>
         <Link href="/app/ambiente?aba=residuos" className={chip(aba === "residuos")}>Resíduos</Link>
+        <Link href="/app/ambiente/licencas" className={chip(false)}>Licenças e condicionantes</Link>
       </div>
 
       {aba === "aspectos" ? (
