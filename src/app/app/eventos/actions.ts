@@ -42,12 +42,11 @@ async function subirFotos(orgId: string, eventId: string, formData: FormData) {
   return null;
 }
 
-/** Relato: usado pela Gestão e pelo Meu EHS. */
-export async function relatarEvento(formData: FormData) {
+/** Grava o relato e as fotos. Devolve o id ou a mensagem de erro. */
+async function gravarRelato(formData: FormData): Promise<{ id?: string; erro?: string }> {
   const org = await requireOrg();
-  const volta = String(formData.get("voltar") || PATH);
   const descricao = campo(formData, "descricao");
-  if (!descricao) redirect(`${volta}?erro=${encodeURIComponent("Conte o que aconteceu.")}`);
+  if (!descricao) return { erro: "Conte o que aconteceu." };
   const supabase = await createClient();
   const {
     data: { user },
@@ -67,12 +66,31 @@ export async function relatarEvento(formData: FormData) {
     })
     .select("id")
     .single();
-  seErro(volta, error);
+  if (error) return { erro: error.message };
   const e2 = await subirFotos(org.id, data!.id, formData);
-  seErro(volta, e2);
+  if (e2) return { id: data!.id, erro: e2.message };
+  return { id: data!.id };
+}
+
+/** Relato: usado pela Gestão e pelo Meu EHS. */
+export async function relatarEvento(formData: FormData) {
+  const volta = String(formData.get("voltar") || PATH);
+  const { id, erro } = await gravarRelato(formData);
+  if (erro) redirect(`${volta}?erro=${encodeURIComponent(erro)}`);
   revalidatePath(PATH, "layout");
   revalidatePath("/meu", "layout");
-  redirect(volta.startsWith("/meu") ? `${volta}?ok=1` : ev(data!.id));
+  redirect(volta.startsWith("/meu") ? `${volta}?ok=1` : ev(id!));
+}
+
+/** Relato guardado no celular sem internet, enviado quando a conexão volta. Não redireciona. */
+export async function enviarRelatoGuardado(formData: FormData): Promise<{ ok: boolean; erro?: string }> {
+  const { id, erro } = await gravarRelato(formData);
+  if (id) {
+    revalidatePath(PATH, "layout");
+    revalidatePath("/meu", "layout");
+  }
+  // Com o relato já gravado, uma falha nas fotos não deve gerar o relato de novo.
+  return { ok: !!id, erro };
 }
 
 export async function salvarEvento(formData: FormData) {
