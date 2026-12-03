@@ -8,6 +8,9 @@ import { createClient } from "@/lib/supabase/server";
 import { rotuloTreinamento } from "@/lib/treinamento";
 import { TIPOS_EVIDENCIA } from "@/lib/autorizacoes";
 import { adicionarEvidencia, removerEvidencia } from "../../../autorizacoes/actions";
+import { AssinarRegistro } from "@/components/AssinarRegistro";
+import { AssinaturaRegistrada } from "@/components/AssinaturaRegistrada";
+import { assinaturasDe, DECLARACAO_TREINAMENTO, temAssinaturaDesenhada } from "@/lib/assinaturas";
 import { adicionarParticipantes, alternarAprovacao, removerParticipante, removerTurma } from "../../actions";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ erro?: string }> };
@@ -70,6 +73,10 @@ export default async function TurmaPage({ params, searchParams }: Props) {
     (a.workers?.full_name ?? "").localeCompare(b.workers?.full_name ?? ""),
   );
   const ja = new Set(participantes.map((p) => p.worker_id));
+  const [desenho, desenhadas] = await Promise.all([
+    temAssinaturaDesenhada(),
+    assinaturasDe("treinamento", participantes.map((p) => p.id)),
+  ]);
   const cargosExigidos = new Set((exigidos ?? []).map((e) => e.job_role_id));
   const disponiveis = (trabalhadores ?? [])
     .filter((w) => !ja.has(w.id))
@@ -120,13 +127,35 @@ export default async function TurmaPage({ params, searchParams }: Props) {
                   </button>
                 </form>
               </td>
-              <td className="w-48 px-2 py-2"><div className="h-6 border-b border-slate-400" /></td>
+              <td className="min-w-48 px-2 py-2">
+                {desenhadas.get(p.id) ? (
+                  <AssinaturaRegistrada a={desenhadas.get(p.id)!} compacta />
+                ) : (
+                  <>
+                    <div className="h-6 border-b border-slate-400" />
+                    {desenho && (
+                      <div className="print:hidden">
+                        <AssinarRegistro
+                          tipo="treinamento"
+                          id={p.id}
+                          voltar={`/app/treinamentos/turma/${turma.id}`}
+                          declaracao={DECLARACAO_TREINAMENTO}
+                          presencial
+                          nome={p.workers?.full_name}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </td>
               <td className="px-2 py-2 print:hidden">
-                <form action={removerParticipante}>
-                  <input type="hidden" name="id" value={p.id} />
-                  <input type="hidden" name="turma" value={turma.id} />
-                  <button className="text-xs text-red-600 hover:underline">Retirar</button>
-                </form>
+                {!desenhadas.get(p.id) && (
+                  <form action={removerParticipante}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="hidden" name="turma" value={turma.id} />
+                    <button className="text-xs text-red-600 hover:underline">Retirar</button>
+                  </form>
+                )}
               </td>
             </tr>
           ))}

@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { AssinaturaRegistrada } from "@/components/AssinaturaRegistrada";
 import { Assinatura } from "@/lib/assinatura";
+import { assinaturasDe } from "@/lib/assinaturas";
 import { notFound } from "next/navigation";
 import { BotaoImprimir } from "@/components/BotaoImprimir";
 import { dataBR, MOTIVOS } from "@/lib/epi";
@@ -45,6 +47,7 @@ export default async function FichaEpiPage({ params }: Props) {
     job_roles: { name: string } | null;
   };
   const linhas = (entregas ?? []) as unknown as Linha[];
+  const desenhadas = await assinaturasDe("epi", linhas.map((e) => e.id));
 
   return (
     <div>
@@ -78,7 +81,9 @@ export default async function FichaEpiPage({ params }: Props) {
               <td className="px-2 py-1">{e.ca_number ?? "—"}</td>
               <td className="px-2 py-1">{e.quantity}</td>
               <td className="px-2 py-1">{MOTIVOS[e.reason] ?? e.reason}</td>
-              <td className="px-2 py-1"><Assinatura e={e} /></td>
+              <td className="px-2 py-1">
+                {desenhadas.get(e.id) ? <AssinaturaRegistrada a={desenhadas.get(e.id)!} compacta /> : <Assinatura e={e} />}
+              </td>
               <td className="px-2 py-1">{new Date(e.signed_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td>
             </tr>
           ))}

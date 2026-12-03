@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ConteudoEpi } from "@/lib/biblioteca";
 import { campo, seErro } from "@/lib/form";
@@ -105,17 +106,27 @@ export async function registrarEntrega(formData: FormData) {
   const path = `${PATH}/entregas`;
   const trabalhador = campo(formData, "trabalhador");
   const item = campo(formData, "item");
-  const assinatura = campo(formData, "assinatura");
   const pelo_app = formData.get("modo") === "app";
+  const desenho = formData.get("desenho") === "1";
+  const imagem = String(formData.get("imagem") ?? "");
   if (!trabalhador || !item) {
     redirect(`${path}?erro=${encodeURIComponent("Escolha o trabalhador e o EPI.")}`);
   }
-  if (!pelo_app && (!assinatura || formData.get("declaro") !== "on")) {
-    redirect(
-      `${path}?erro=${encodeURIComponent("Peça para o trabalhador digitar o nome e marcar a declaração, ou escolha a confirmação pelo celular.")}`,
-    );
+  if (!pelo_app && desenho && !imagem.startsWith("data:image/png;base64,")) {
+    redirect(`${path}?erro=${encodeURIComponent("Peça para o trabalhador assinar no quadro.")}`);
   }
   const supabase = await createClient();
+  // Com o quadro de assinatura, o nome vem da ficha; sem ele, o trabalhador digita.
+  let assinatura = campo(formData, "assinatura");
+  if (!pelo_app && desenho && !assinatura) {
+    const { data: w } = await supabase.from("workers").select("full_name").eq("id", trabalhador).maybeSingle();
+    assinatura = w?.full_name ?? null;
+  }
+  if (!pelo_app && (!assinatura || formData.get("declaro") !== "on")) {
+    redirect(
+      `${path}?erro=${encodeURIComponent("Peça para o trabalhador assinar e marcar a declaração, ou escolha a confirmação pelo celular.")}`,
+    );
+  }
   if (pelo_app) {
     const { data: w } = await supabase.from("workers").select("user_id").eq("id", trabalhador).maybeSingle();
     if (!w?.user_id) {
@@ -124,7 +135,7 @@ export async function registrarEntrega(formData: FormData) {
       );
     }
   }
-  const { error } = await supabase.from("ppe_deliveries").insert({
+  const { data: nova, error } = await supabase.from("ppe_deliveries").insert({
     organization_id: org.id,
     worker_id: trabalhador,
     ppe_item_id: item,
@@ -132,8 +143,19 @@ export async function registrarEntrega(formData: FormData) {
     delivered_on: campo(formData, "data") ?? undefined,
     reason: String(formData.get("motivo") ?? "primeira"),
     signature_name: pelo_app ? null : assinatura,
-  });
+  }).select("id").single();
   seErro(path, error);
+  if (!pelo_app && imagem.startsWith("data:image/png;base64,")) {
+    const h = await headers();
+    const { error: e2 } = await supabase.rpc("sign_record", {
+      p_kind: "epi",
+      p_target: nova!.id,
+      p_image: imagem,
+      p_ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip"),
+      p_device: h.get("user-agent"),
+    });
+    if (e2) redirect(`${path}?erro=${encodeURIComponent(`Entrega registrada, mas a assinatura não foi gravada: ${e2.message}`)}`);
+  }
   revalidatePath(PATH, "layout");
   redirect(`${path}?ok=1`);
 }
