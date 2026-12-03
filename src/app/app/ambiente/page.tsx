@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Erro } from "@/components/Erro";
-import { dataBR, hoje } from "@/lib/datas";
+import { dataBR, diasAte, hoje } from "@/lib/datas";
 import { CLASSES_RESIDUO, CONDICOES, significancia, UNIDADES_RESIDUO } from "@/lib/higiene";
 import { requireOrg } from "@/lib/org";
 import { PROBABILIDADE, SEVERIDADE } from "@/lib/risco";
 import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
-import { adicionarAspecto, registrarResiduo, removerAspecto, removerResiduo } from "../higiene/actions";
+import { adicionarAspecto, registrarCdf, registrarResiduo, removerAspecto, removerResiduo } from "../higiene/actions";
 
 type Props = { searchParams: Promise<{ erro?: string; aba?: string }> };
 
@@ -22,7 +22,7 @@ export default async function AmbientePage({ searchParams }: Props) {
       .order("significance", { ascending: false }),
     supabase
       .from("waste_records")
-      .select("id, recorded_on, waste, waste_class, quantity, unit, destination, transporter, mtr_number")
+      .select("id, recorded_on, waste, waste_class, quantity, unit, destination, transporter, mtr_number, cdf_number, cdf_on")
       .eq("organization_id", org.id)
       .order("recorded_on", { ascending: false })
       .limit(300),
@@ -42,6 +42,7 @@ export default async function AmbientePage({ searchParams }: Props) {
     sectors: { name: string } | null;
   }[];
   const ano = hoje().slice(0, 4);
+  const semCdf = (residuos ?? []).filter((r) => !r.cdf_number && diasAte(r.recorded_on) < -30).length;
   const totais = new Map<string, number>();
   for (const r of residuos ?? []) {
     if (!r.recorded_on.startsWith(ano)) continue;
@@ -162,6 +163,11 @@ export default async function AmbientePage({ searchParams }: Props) {
         </>
       ) : (
         <>
+          {semCdf > 0 && (
+            <p className="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {semCdf} saída(s) com mais de 30 dias ainda sem CDF. Cobre o certificado de destinação do destinador.
+            </p>
+          )}
           {totais.size > 0 && (
             <p className="mt-4 text-sm">
               <strong>Total em {ano}:</strong>{" "}
@@ -178,6 +184,7 @@ export default async function AmbientePage({ searchParams }: Props) {
                   <th className="px-2 py-1">Quantidade</th>
                   <th className="px-2 py-1">Destino</th>
                   <th className="px-2 py-1">MTR</th>
+                  <th className="px-2 py-1">CDF</th>
                   <th />
                 </tr>
               </thead>
@@ -190,6 +197,21 @@ export default async function AmbientePage({ searchParams }: Props) {
                     <td className="px-2 py-1">{Number(r.quantity).toLocaleString("pt-BR")} {r.unit}</td>
                     <td className="px-2 py-1">{[r.destination, r.transporter].filter(Boolean).join(" · ") || "—"}</td>
                     <td className="px-2 py-1">{r.mtr_number ?? "—"}</td>
+                    <td className="px-2 py-1">
+                      {r.cdf_number ? (
+                        <span>
+                          {r.cdf_number}
+                          {r.cdf_on ? ` · ${dataBR(r.cdf_on)}` : ""}
+                        </span>
+                      ) : (
+                        <form action={registrarCdf} className="flex gap-1">
+                          <input type="hidden" name="id" value={r.id} />
+                          <input name="cdf" required placeholder="Nº do CDF" aria-label="Número do CDF" className="input w-28 py-1 text-xs" />
+                          <input name="data_cdf" type="date" aria-label="Data do CDF" className="input w-32 py-1 text-xs" />
+                          <button className="text-xs text-emerald-700 hover:underline">Salvar</button>
+                        </form>
+                      )}
+                    </td>
                     <td className="px-2 py-1 text-right">
                       <form action={removerResiduo}>
                         <input type="hidden" name="id" value={r.id} />
@@ -200,7 +222,7 @@ export default async function AmbientePage({ searchParams }: Props) {
                 ))}
                 {!residuos?.length && (
                   <tr>
-                    <td colSpan={7} className="px-2 py-4 text-center text-slate-500">Nenhum registro ainda.</td>
+                    <td colSpan={8} className="px-2 py-4 text-center text-slate-500">Nenhum registro ainda.</td>
                   </tr>
                 )}
               </tbody>

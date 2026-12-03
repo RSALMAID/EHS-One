@@ -176,6 +176,22 @@ export async function registrarResiduo(formData: FormData) {
   redirect(volta);
 }
 
+/** CDF (Certificado de Destinação Final): lançado depois, quando o destinador emite. */
+export async function registrarCdf(formData: FormData) {
+  await requireOrg();
+  const volta = `${AMB}?aba=residuos`;
+  const cdf = campo(formData, "cdf");
+  if (!cdf) redirect(`${volta}&erro=${encodeURIComponent("Informe o número do CDF.")}`);
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("waste_records")
+    .update({ cdf_number: cdf, cdf_on: campo(formData, "data_cdf") })
+    .eq("id", String(formData.get("id")));
+  if (error) redirect(`${volta}&erro=${encodeURIComponent(error.message)}`);
+  revalidatePath(AMB);
+  redirect(volta);
+}
+
 export async function removerResiduo(formData: FormData) {
   await requireOrg();
   const supabase = await createClient();

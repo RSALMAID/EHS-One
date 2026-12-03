@@ -22,6 +22,24 @@ export function FormRelato({
     new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T"),
   );
   const [guardado, setGuardado] = useState(false);
+  const [local, setLocal] = useState<{ lat: number; lng: number; precisao: number } | null>(null);
+  const [gpsAviso, setGpsAviso] = useState<string | null>(null);
+
+  function marcarLocal() {
+    if (!navigator.geolocation) {
+      setGpsAviso("Este celular não informa a localização.");
+      return;
+    }
+    setGpsAviso("Buscando a localização…");
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setLocal({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy) });
+        setGpsAviso(null);
+      },
+      () => setGpsAviso("Não foi possível pegar a localização. Confira se o GPS está ligado e se o site tem permissão."),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  }
 
   // No celular, sem internet o relato fica guardado e é enviado quando a conexão voltar.
   async function enviar(formData: FormData) {
@@ -71,6 +89,26 @@ export function FormRelato({
         Local exato (opcional)
         <input name="local" className="input mt-1" placeholder="Corredor do almoxarifado, prateleira 3" />
       </label>
+      {celular && (
+        <div>
+          {local ? (
+            <p className="flex items-center justify-between gap-2 rounded-md bg-emerald-50 px-3 py-2 text-emerald-900">
+              <span>Localização marcada (precisão de {local.precisao} m)</span>
+              <button type="button" onClick={() => setLocal(null)} className="text-xs underline">Tirar</button>
+            </p>
+          ) : (
+            <button type="button" onClick={marcarLocal} className="btn-ghost w-full">Marcar minha localização (GPS)</button>
+          )}
+          {gpsAviso && <p className="mt-1 text-xs text-slate-600">{gpsAviso}</p>}
+          {local && (
+            <>
+              <input type="hidden" name="lat" value={local.lat} />
+              <input type="hidden" name="lng" value={local.lng} />
+              <input type="hidden" name="precisao" value={local.precisao} />
+            </>
+          )}
+        </div>
+      )}
       <label className={celular ? "" : "sm:col-span-2"}>
         O que aconteceu
         <textarea name="descricao" required rows={3} className="input mt-1" />
