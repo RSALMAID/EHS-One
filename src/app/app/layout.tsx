@@ -16,7 +16,8 @@ async function avisos(orgId: string, modulos: string[]): Promise<Aviso[]> {
   const h = hoje();
   const conta = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
   const base = (t: string) => supabase.from(t).select("id", { count: "exact", head: true }).eq("organization_id", orgId);
-  const [atrasadas, docs, aprs, pts, legais] = await Promise.all([
+  const ambiente = liberado(modulos, "meio_ambiente");
+  const [atrasadas, docs, aprs, pts, legais, licencas, condicionantes] = await Promise.all([
     liberado(modulos, "acoes")
       ? conta(base("actions").not("status", "in", "(concluida,cancelada)").lt("due_date", h))
       : 0,
@@ -28,6 +29,16 @@ async function avisos(orgId: string, modulos: string[]): Promise<Aviso[]> {
     liberado(modulos, "requisitos_legais")
       ? conta(base("legal_requirements").eq("applicable", true).in("status", ["nao_atende", "atende_parcial"]))
       : 0,
+    ambiente
+      ? supabase
+          .from("env_licenses")
+          .select("valid_until, renewal_days")
+          .eq("organization_id", orgId)
+          .is("renewal_requested_on", null)
+          .not("valid_until", "is", null)
+          .then(({ data }) => (data ?? []).filter((l) => somarDias(l.valid_until, -l.renewal_days) <= h).length)
+      : 0,
+    ambiente ? conta(base("license_conditions").eq("done", false).lt("next_due_on", h)) : 0,
   ]);
   return [
     { texto: "ações atrasadas", href: "/app/acoes/todas", n: atrasadas, grave: true },
@@ -35,6 +46,8 @@ async function avisos(orgId: string, modulos: string[]): Promise<Aviso[]> {
     { texto: "APRs aguardando aprovação", href: "/app/apr", n: aprs },
     { texto: "PTs aguardando liberação", href: "/app/pt", n: pts },
     { texto: "requisitos legais com pendência", href: "/app/requisitos?situacao=nao_atende", n: legais, grave: true },
+    { texto: "licenças vencidas ou na hora de pedir renovação", href: "/app/ambiente/licencas", n: licencas, grave: true },
+    { texto: "condicionantes atrasadas", href: "/app/ambiente/licencas", n: condicionantes, grave: true },
   ];
 }
 
