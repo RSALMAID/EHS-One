@@ -140,6 +140,7 @@ export async function PtDetalhe({ id, base, erro }: { id: string; base: "/app" |
         podeEditar={editavel}
         podeAssinar={["solicitada", "liberada"].includes(pt.status)}
         voltar={voltar}
+        equipe={equipe && base === "/app"}
         papeis={["executante", "responsavel", "vigia", "emitente"]}
       />
 

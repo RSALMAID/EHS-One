@@ -12,24 +12,32 @@ export function QuadroAssinatura({ nome = "imagem" }: { nome?: string }) {
   const [imagem, setImagem] = useState("");
   const desenhando = useRef(false);
 
-  useEffect(() => {
+  // Ajusta o tamanho interno ao tamanho na tela. Também roda no primeiro toque, porque o
+  // quadro pode nascer escondido (dentro de um <details> fechado) com largura zero.
+  const preparar = () => {
     const c = canvas.current!;
     const escala = window.devicePixelRatio || 1;
-    c.width = c.offsetWidth * escala;
-    c.height = c.offsetHeight * escala;
+    const w = Math.round(c.offsetWidth * escala);
+    const h = Math.round(c.offsetHeight * escala);
+    if (!w || (c.width === w && c.height === h)) return;
+    c.width = w;
+    c.height = h;
     const ctx = c.getContext("2d")!;
     ctx.scale(escala, escala);
     ctx.lineWidth = 2.2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#0f172a";
-  }, []);
+  };
+
+  useEffect(preparar, []);
 
   const ponto = (e: React.PointerEvent) => {
     const r = canvas.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const inicio = (e: React.PointerEvent) => {
+    if (!imagem) preparar();
     canvas.current!.setPointerCapture(e.pointerId);
     desenhando.current = true;
     const ctx = canvas.current!.getContext("2d")!;

@@ -189,6 +189,7 @@ export async function AprDetalhe({ id, base, erro }: { id: string; base: "/app" 
         podeEditar={editavel}
         podeAssinar={apr.status !== "encerrada"}
         voltar={voltar}
+        equipe={equipe && base === "/app"}
         papeis={["executante", "responsavel"]}
       />
 

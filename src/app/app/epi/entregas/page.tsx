@@ -1,7 +1,11 @@
 import { VazioLista } from "@/components/EstadoVazio";
 import { HardHat } from "lucide-react";
 import Link from "next/link";
+import { AssinarRegistro } from "@/components/AssinarRegistro";
+import { AssinaturaRegistrada } from "@/components/AssinaturaRegistrada";
+import { QuadroAssinatura } from "@/components/QuadroAssinatura";
 import { Assinatura } from "@/lib/assinatura";
+import { assinaturasDe, DECLARACAO_EPI, temAssinaturaDesenhada } from "@/lib/assinaturas";
 import { Erro } from "@/components/Erro";
 import { dataBR, hoje, MOTIVOS } from "@/lib/epi";
 import { requireOrg } from "@/lib/org";
@@ -41,13 +45,15 @@ export default async function EntregasPage({ searchParams }: Props) {
       .limit(50),
   ]);
   const linhas = (entregas ?? []) as unknown as Linha[];
+  const [desenho, desenhadas] = await Promise.all([temAssinaturaDesenhada(), assinaturasDe("epi", linhas.map((e) => e.id))]);
 
   return (
     <div>
       <Link href="/app/epi" className="text-sm text-emerald-700 underline">← EPI</Link>
       <h1 className="mt-3 text-2xl font-bold">Registrar entrega de EPI</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Entregue o EPI e peça ao trabalhador para digitar o próprio nome e marcar a declaração. O estoque baixa sozinho.
+        Entregue o EPI e peça ao trabalhador para {desenho ? "assinar no quadro" : "digitar o próprio nome"} e marcar a
+        declaração. O estoque baixa sozinho.
       </p>
       <Erro mensagem={erro} />
       {ok && <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Entrega registrada.</p>}
@@ -92,16 +98,25 @@ export default async function EntregasPage({ searchParams }: Props) {
         <fieldset className="grid gap-1 text-sm sm:col-span-2">
           <legend className="mb-1">Como o trabalhador assina</legend>
           <label className="flex items-center gap-2">
-            <input type="radio" name="modo" value="nome" defaultChecked /> Digita o nome e marca a declaração aqui
+            <input type="radio" name="modo" value="nome" defaultChecked /> {desenho ? "Assina aqui, neste aparelho" : "Digita o nome e marca a declaração aqui"}
           </label>
           <label className="flex items-center gap-2">
             <input type="radio" name="modo" value="app" /> Confirma depois no próprio celular (Meu EHS)
           </label>
         </fieldset>
-        <label className="text-sm">
-          Assinatura: nome completo digitado pelo trabalhador
-          <input name="assinatura" className="input mt-1" />
-        </label>
+        {!desenho && (
+          <label className="text-sm">
+            Assinatura: nome completo digitado pelo trabalhador
+            <input name="assinatura" className="input mt-1" />
+          </label>
+        )}
+        {desenho && (
+          <div className="text-sm sm:col-span-2">
+            <input type="hidden" name="desenho" value="1" />
+            Assinatura do trabalhador
+            <QuadroAssinatura />
+          </div>
+        )}
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="declaro" className="mt-1" />
           Declaro que recebi o EPI acima, gratuitamente, fui orientado sobre o uso correto, guarda e conservação, e
@@ -121,12 +136,36 @@ export default async function EntregasPage({ searchParams }: Props) {
               {e.workers ? (
                 <Link href={`/app/epi/ficha/${e.workers.id}`} className="underline">{e.workers.full_name}</Link>
               ) : "—"}{" "}
-              · {e.ppe_items?.name} · {e.quantity} un. · {MOTIVOS[e.reason] ?? e.reason} · <Assinatura e={e} />
+              · {e.ppe_items?.name} · {e.quantity} un. · {MOTIVOS[e.reason] ?? e.reason}
+              {!desenhadas.get(e.id) && (
+                <>
+                  {" "}· <Assinatura e={e} />
+                </>
+              )}
+              {desenhadas.get(e.id) && (
+                <span className="mt-1 block">
+                  <AssinaturaRegistrada a={desenhadas.get(e.id)!} compacta />
+                </span>
+              )}
+              {desenho && !desenhadas.get(e.id) && !e.confirmed_at && (
+                <span className="mt-1 block">
+                  <AssinarRegistro
+                    tipo="epi"
+                    id={e.id}
+                    voltar="/app/epi/entregas"
+                    declaracao={DECLARACAO_EPI}
+                    presencial
+                    nome={e.workers?.full_name}
+                  />
+                </span>
+              )}
             </span>
-            <form action={excluirEntrega}>
-              <input type="hidden" name="id" value={e.id} />
-              <button className="text-xs text-red-600 hover:underline" title="Exclui e devolve ao estoque">Excluir</button>
-            </form>
+            {!desenhadas.get(e.id) && (
+              <form action={excluirEntrega}>
+                <input type="hidden" name="id" value={e.id} />
+                <button className="text-xs text-red-600 hover:underline" title="Exclui e devolve ao estoque">Excluir</button>
+              </form>
+            )}
           </li>
         ))}
         {!linhas.length && (
