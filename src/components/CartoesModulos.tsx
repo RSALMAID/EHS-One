@@ -14,6 +14,7 @@ const DESCRICAO: Record<string, string> = {
   "/app/contratadas": "Empresas terceiras, documentos e liberação",
   "/app/pgr": "Inventário de riscos e plano de ação do PGR",
   "/app/higiene": "GHE, medições, laudos e PPP",
+  "/app/ergonomia": "AEP da NR-17, postos de trabalho e gatilhos de AET",
   "/app/ambiente": "Aspectos e impactos, resíduos e licenças",
   "/app/requisitos": "Legislação aplicável e atendimento",
   "/app/epi": "Estoque, CA e fichas de entrega",
