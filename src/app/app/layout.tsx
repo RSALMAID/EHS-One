@@ -7,6 +7,7 @@ import { BotaoTema } from "@/components/Tema";
 import { type Aviso, Topbar } from "@/components/Topbar";
 import { hoje, somarDias } from "@/lib/datas";
 import { liberado, modulosLiberados } from "@/lib/modulos";
+import { ehAdministrador } from "@/lib/nav";
 import { ehEquipe, inicioDoPerfil, requireOrg, testeVencido, trialDaysLeft } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
@@ -66,10 +67,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const lista = vencido ? [] : await avisos(org.id, modulos);
   const dias = trialDaysLeft(org.trialEndsAt);
   const painel = liberado(ativos, "dashboard");
+  const administrador = ehAdministrador(org.role);
 
   return (
     <div className="min-h-screen md:flex">
-      <Sidebar modulos={ativos} empresa={org.name} recolhidoInicial={jar.get("menu")?.value === "recolhido"} />
+      <Sidebar modulos={ativos} admin={administrador} empresa={org.name} recolhidoInicial={jar.get("menu")?.value === "recolhido"} />
       <div className="min-w-0 flex-1">
         {org.plan === "teste" && (
           <div className={`px-4 py-2 text-center text-sm text-white print:hidden ${dias ? "bg-emerald-700" : "bg-amber-600"}`}>
@@ -79,7 +81,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Link href="/app/plano" className="font-medium underline">Escolher plano</Link>
           </div>
         )}
-        <Topbar modulos={ativos} avisos={lista} painel={painel} meu={!!org.workerId} admin={adminPlataforma === true} />
+        <Topbar modulos={ativos} administrador={administrador} avisos={lista} painel={painel} meu={!!org.workerId} admin={adminPlataforma === true} />
         <main className="mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 sm:py-8 xl:px-10">{children}</main>
         <footer className="flex items-center justify-center gap-5 border-t border-slate-200 py-4 text-sm md:hidden print:hidden">
           {painel && <Link href="/painel" className="text-emerald-700">Painel</Link>}

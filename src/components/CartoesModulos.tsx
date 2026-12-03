@@ -38,14 +38,14 @@ const DESCRICAO: Record<string, string> = {
 export function CartoesModulos({ modulos, empresa }: { modulos: string[]; empresa: string }) {
   // O Plano de ação (grupo "Início" do menu) entra junto com a Gestão, para não ficar sozinho numa linha.
   const inicio = NAV.find((g) => g.title === "Início")?.items ?? [];
-  const grupos = NAV.filter((g) => g.title !== "Início")
+  const grupos = NAV.filter((g) => g.title !== "Início" && !g.oculto && !g.admin)
     .map((g) => ({ titulo: g.title, itens: [...(g.title === "Gestão" ? inicio : []), ...g.items].filter((i) => i.href && i.href !== "/app") }))
     .filter((g) => g.itens.length);
 
   return (
     <div>
       <h1 className="titulo">Início</h1>
-      <p className="subtitulo">{empresa} · escolha um módulo. Os indicadores ficam no Painel.</p>
+      <p className="subtitulo">{empresa} · escolha um módulo. Os indicadores ficam no Painel e os cadastros em Administração.</p>
 
       <div className="mt-6 space-y-8">
         {grupos.map((g) => (
