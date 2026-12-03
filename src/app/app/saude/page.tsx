@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { veAcessos } from "@/lib/lgpd";
 import { Erro } from "@/components/Erro";
 import { dataBR, diasAte, hoje, somarDias } from "@/lib/datas";
 import { requireOrg } from "@/lib/org";
@@ -88,6 +89,9 @@ export default async function SaudePage({ searchParams }: Props) {
       </p>
       <div className="mt-3 flex gap-3">
         <Link href="/app/saude/exames" className="btn-ghost">Exames por cargo (PCMSO)</Link>
+        {veAcessos(org.role) && (
+          <Link href="/app/saude/acessos" className="btn-ghost">Acessos e termos (LGPD)</Link>
+        )}
       </div>
       <Erro mensagem={erro} />
       {ok && <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">ASO registrado.</p>}

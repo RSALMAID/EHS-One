@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { dataBR } from "@/lib/datas";
 import { meusDados } from "@/lib/meu";
 import { RESULTADOS, TIPOS_ASO } from "@/lib/saude";
@@ -23,6 +24,9 @@ export default async function MinhaSaude() {
         ))}
         {!asos.length && <li className="px-4 py-4 text-center text-slate-500">Nenhum ASO registrado.</li>}
       </ul>
+      <Link href="/meu/privacidade" className="mt-4 block text-sm text-emerald-700 underline">
+        Privacidade: termo LGPD e quem abriu meus dados de saúde
+      </Link>
     </div>
   );
 }
