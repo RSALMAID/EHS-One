@@ -1,16 +1,36 @@
 import { criarApr, criarPt } from "@/app/app/apr/actions";
 import { numeroApr, TIPOS_PT } from "@/lib/apr";
+import { type ConteudoApr, modelosDaBiblioteca, porCategoria } from "@/lib/biblioteca";
 import { hoje } from "@/lib/datas";
 
 type Opcao = { id: string; label: string };
 
-export function NovaApr({ setores, voltar }: { setores: Opcao[]; voltar: string }) {
+export async function NovaApr({ setores, voltar }: { setores: Opcao[]; voltar: string }) {
+  const modelos = await modelosDaBiblioteca<ConteudoApr>("apr");
   return (
     <form action={criarApr} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
       <input type="hidden" name="voltar" value={voltar} />
+      {modelos.length > 0 && (
+        <label className="sm:col-span-2">
+          Começar de um modelo da Biblioteca EHS One (opcional)
+          <select name="modelo" className="input mt-1" defaultValue="">
+            <option value="">Em branco</option>
+            {porCategoria(modelos).map(([cat, lista]) => (
+              <optgroup key={cat} label={cat}>
+                {lista.map((m) => (
+                  <option key={m.code} value={m.code}>
+                    {m.title} ({m.content.etapas.length} etapas)
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs text-slate-500">As etapas, perigos e controles do modelo entram na APR e você ajusta à sua realidade.</span>
+        </label>
+      )}
       <label className="sm:col-span-2">
-        Tarefa
-        <input name="titulo" required className="input mt-1" placeholder="Ex.: troca de telhas do galpão 2" />
+        Tarefa{modelos.length > 0 && " (vazio = nome do modelo)"}
+        <input name="titulo" required={modelos.length === 0} className="input mt-1" placeholder="Ex.: troca de telhas do galpão 2" />
       </label>
       <label>
         Setor

@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { AdicionarDaBiblioteca } from "@/components/AdicionarDaBiblioteca";
 import { Erro } from "@/components/Erro";
+import { type ConteudoEpi, modelosDaBiblioteca } from "@/lib/biblioteca";
 import { calcularPendencias, situacaoCA, type Entrega, type Item, type Trabalhador } from "@/lib/epi";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
-import { adicionarItem } from "./actions";
+import { adicionarEpisDaBiblioteca, adicionarItem } from "./actions";
 
 type Props = { searchParams: Promise<{ erro?: string }> };
 
@@ -25,6 +27,14 @@ export default async function EpiPage({ searchParams }: Props) {
       supabase.from("job_roles").select("id, name").eq("organization_id", org.id),
     ]);
   const lista = (itens ?? []) as (Item & { manufacturer: string | null })[];
+  const nomes = new Set(lista.map((i) => i.name.trim().toLowerCase()));
+  const biblioteca = (await modelosDaBiblioteca<ConteudoEpi>("epi")).map((m) => ({
+    code: m.code,
+    titulo: m.content.nome,
+    detalhe: `${m.content.uso}${m.content.troca_dias ? ` · troca sugerida a cada ${m.content.troca_dias} dias` : ""}`,
+    grupo: "EPIs comuns",
+    jaTem: nomes.has(m.content.nome.trim().toLowerCase()),
+  }));
   const pendencias = calcularPendencias(
     (trabalhadores ?? []) as Trabalhador[],
     lista,
@@ -94,6 +104,8 @@ export default async function EpiPage({ searchParams }: Props) {
           <button className="btn">Adicionar EPI</button>
         </div>
       </form>
+
+      <AdicionarDaBiblioteca acao={adicionarEpisDaBiblioteca} itens={biblioteca} rotulo="Adicionar EPIs da Biblioteca EHS One" />
 
       <ul className="mt-6 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
         {lista.map((i) => {

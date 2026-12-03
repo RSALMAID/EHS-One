@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { checklistPadrao, deLocal, TIPOS_PT } from "@/lib/apr";
+import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
 import { campo, seErro, voltaSegura } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -36,7 +37,9 @@ async function usuario() {
 export async function criarApr(formData: FormData) {
   const org = await requireOrg();
   const base = voltaSegura(formData.get("voltar"), "/app/apr");
-  const titulo = campo(formData, "titulo");
+  const codigo = campo(formData, "modelo");
+  const modelo = codigo ? await modeloDaBiblioteca<ConteudoApr>("apr", codigo) : null;
+  const titulo = campo(formData, "titulo") ?? modelo?.title ?? null;
   if (!titulo) erro(base, "Diga qual é a tarefa.");
   const { supabase, user } = await usuario();
   const { data, error } = await supabase
@@ -53,6 +56,22 @@ export async function criarApr(formData: FormData) {
     .select("id")
     .single();
   seErro(base, error);
+  if (modelo?.content.etapas?.length) {
+    const { error: e2 } = await supabase.from("apr_steps").insert(
+      modelo.content.etapas.map((e, i) => ({
+        organization_id: org.id,
+        apr_id: data!.id,
+        position: i + 1,
+        step: e.etapa,
+        hazard: e.perigo,
+        harm: e.dano,
+        severity: e.severidade,
+        probability: e.probabilidade,
+        controls: e.controles,
+      })),
+    );
+    seErro(`${base}/${data!.id}`, e2);
+  }
   if (org.workerId) {
     await supabase
       .from("task_signatures")
@@ -234,8 +253,11 @@ export async function criarPt(formData: FormData) {
     .single();
   seErro(base, error);
   const id = data!.id;
+  // Checklist da Biblioteca EHS One para o tipo (0022); sem ela, o padrão do sistema.
+  const modelo = await modeloDaBiblioteca<ConteudoPt>("pt", `PT-${tipo.toUpperCase()}`);
+  const perguntas = modelo?.content.checklist?.length ? modelo.content.checklist : checklistPadrao(tipo);
   const { error: e2 } = await supabase.from("permit_checks").insert(
-    checklistPadrao(tipo).map((q, i) => ({ organization_id: org.id, permit_id: id, position: i + 1, question: q })),
+    perguntas.map((q, i) => ({ organization_id: org.id, permit_id: id, position: i + 1, question: q })),
   );
   seErro(`${base}/${id}`, e2);
   if (org.workerId) {

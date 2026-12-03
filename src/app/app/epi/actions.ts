@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { ConteudoEpi } from "@/lib/biblioteca";
 import { campo, seErro } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -161,4 +162,26 @@ export async function criarAcaoEpi(formData: FormData) {
   seErro(`${PATH}/pendencias`, error);
   revalidatePath("/app/acoes");
   redirect("/app/acoes");
+}
+
+/** Copia EPIs da Biblioteca EHS One para o cadastro da empresa (sem CA: cada empresa informa o seu). */
+export async function adicionarEpisDaBiblioteca(formData: FormData) {
+  const org = await requireOrg();
+  const codigos = formData.getAll("modelo").map(String);
+  if (!codigos.length) return;
+  const supabase = await createClient();
+  const [{ data: modelos }, { data: atuais }] = await Promise.all([
+    supabase.from("model_library").select("content").eq("kind", "epi").in("code", codigos),
+    supabase.from("ppe_items").select("name").eq("organization_id", org.id),
+  ]);
+  const existentes = new Set((atuais ?? []).map((i) => i.name.trim().toLowerCase()));
+  const novos = (modelos ?? [])
+    .map((m) => m.content as ConteudoEpi)
+    .filter((c) => !existentes.has(c.nome.trim().toLowerCase()))
+    .map((c) => ({ organization_id: org.id, name: c.nome, replacement_days: c.troca_dias, stock: 0 }));
+  if (novos.length) {
+    const { error } = await supabase.from("ppe_items").insert(novos);
+    seErro(PATH, error);
+  }
+  revalidatePath(PATH);
 }
