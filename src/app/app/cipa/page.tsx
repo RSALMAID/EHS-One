@@ -2,6 +2,7 @@ import { VazioLista } from "@/components/EstadoVazio";
 import { UsersRound } from "lucide-react";
 import Link from "next/link";
 import { AvisoBanco } from "@/components/AvisoBanco";
+import { Dimensionamento } from "@/components/Dimensionamento";
 import { Erro } from "@/components/Erro";
 import { dataBR, hoje } from "@/lib/datas";
 import { requireOrg } from "@/lib/org";
@@ -45,6 +46,7 @@ export default async function CipaPage({ searchParams }: Props) {
       </p>
       <Erro mensagem={erro} />
       <AvisoBanco erros={[falha]} script="0015_cipa_sesmt.sql" />
+      <Dimensionamento orgId={org.id} tipo="cipa" />
 
       <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm text-sm">
         {gestoes.map((g) => {

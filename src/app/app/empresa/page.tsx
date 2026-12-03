@@ -31,6 +31,8 @@ export default async function EmpresaPage({ searchParams }: Props) {
     supabase.from("units").select("id, name, address").eq("organization_id", org.id).order("name"),
     supabase.from("sectors").select("unit_id").eq("organization_id", org.id),
   ]);
+  // CNAE e grau de risco (0024). Sem a 0024, os campos não aparecem.
+  const { data: risco, error: semGrau } = await supabase.from("organizations").select("cnae, risk_grade").eq("id", org.id).single();
   const setoresPorUnidade = (id: string) => (setores ?? []).filter((s) => s.unit_id === id).length;
   const podeEditar = org.role === "proprietario";
   const convidaveis = perfisConvidaveis(org.role);
@@ -72,6 +74,26 @@ export default async function EmpresaPage({ searchParams }: Props) {
             Número de trabalhadores
             <input name="funcionarios" type="number" min={1} defaultValue={empresa?.employee_count ?? ""} className="input mt-1" disabled={!podeEditar} />
           </label>
+          {!semGrau && (
+            <>
+              <label className="text-sm">
+                CNAE principal
+                <input name="cnae" defaultValue={risco?.cnae ?? ""} className="input mt-1" placeholder="2511-0/00" disabled={!podeEditar} />
+              </label>
+              <label className="text-sm">
+                Grau de risco (NR-04, Anexo I)
+                <select name="grau" defaultValue={risco?.risk_grade ?? ""} className="input mt-1" disabled={!podeEditar}>
+                  <option value="">— informe —</option>
+                  {[1, 2, 3, 4].map((g) => (
+                    <option key={g} value={g}>Grau {g}</option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs text-slate-500">
+                  Está na tabela de CNAE da NR-04. É a base do dimensionamento da CIPA e do SESMT.
+                </span>
+              </label>
+            </>
+          )}
           {podeEditar ? (
             <div><button className="btn">Salvar</button></div>
           ) : (
