@@ -122,6 +122,8 @@ export const SUBPAGINAS: Record<string, string> = {
   mapa: "Mapa",
   turma: "Turma",
   reuniao: "Reunião",
+  laudos: "Laudos",
+  ppp: "PPP",
 };
 
 
