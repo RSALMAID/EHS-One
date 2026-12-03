@@ -12,7 +12,6 @@ const DESCRICAO: Record<string, string> = {
   "/app/trabalhadores": "Cadastro, vínculo, líder, convite e carteirinha",
   "/app/contratadas": "Empresas terceiras, documentos e liberação",
   "/app/pgr": "Inventário de riscos e plano de ação do PGR",
-  "/app/pgr/mapa": "Mapa de riscos por setor, pronto para imprimir",
   "/app/higiene": "GHE, medições, laudos e PPP",
   "/app/ambiente": "Aspectos e impactos, resíduos e licenças",
   "/app/requisitos": "Legislação aplicável e atendimento",
