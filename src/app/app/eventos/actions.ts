@@ -27,6 +27,19 @@ function quando(formData: FormData): string | undefined {
   return v ? new Date(`${v}:00-03:00`).toISOString() : undefined;
 }
 
+/** Localização do GPS enviada pelo celular; só vale se latitude e longitude vierem juntas e dentro da faixa. */
+function gps(formData: FormData) {
+  const lat = Number(String(formData.get("lat") ?? "").trim() || NaN);
+  const lng = Number(String(formData.get("lng") ?? "").trim() || NaN);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return {};
+  const prec = Math.round(Number(formData.get("precisao")));
+  return {
+    latitude: Math.round(lat * 1e6) / 1e6,
+    longitude: Math.round(lng * 1e6) / 1e6,
+    location_accuracy: Number.isFinite(prec) && prec >= 0 ? prec : null,
+  };
+}
+
 async function subirFotos(orgId: string, eventId: string, formData: FormData) {
   const supabase = await createClient();
   for (const f of formData.getAll("fotos")) {
@@ -63,6 +76,7 @@ async function gravarRelato(formData: FormData): Promise<{ id?: string; erro?: s
       immediate_action: campo(formData, "imediata"),
       hide_reporter: formData.get("ocultar") === "on",
       reported_by: user?.id,
+      ...gps(formData),
     })
     .select("id")
     .single();

@@ -156,6 +156,17 @@ export default async function EventoPage({ params, searchParams }: Props) {
         <label className="sm:col-span-2">
           Local exato
           <input name="local" defaultValue={e.location ?? ""} className="input mt-1" />
+          {e.latitude != null && e.longitude != null && (
+            <a
+              href={`https://www.openstreetmap.org/?mlat=${e.latitude}&mlon=${e.longitude}#map=18/${e.latitude}/${e.longitude}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-block text-xs text-emerald-700 underline"
+            >
+              Ver no mapa o ponto marcado pelo celular
+              {e.location_accuracy != null ? ` (precisão de ${e.location_accuracy} m)` : ""}
+            </a>
+          )}
         </label>
         <label className="sm:col-span-2">
           O que aconteceu
