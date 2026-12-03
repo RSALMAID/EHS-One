@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AbasMeu } from "@/components/AbasMeu";
-import { sair } from "@/app/entrar/actions";
+import { BotaoSair } from "@/components/meu/BotaoSair";
+import { MeuOffline } from "@/components/meu/MeuOffline";
 import { liberado, modulosLiberados } from "@/lib/modulos";
 import { ehEquipe, requireOrg, testeVencido } from "@/lib/org";
 
@@ -33,12 +34,11 @@ export default async function MeuLayout({ children }: { children: React.ReactNod
         </div>
         <div className="flex items-center gap-4 text-sm">
           {equipe && <Link href="/app" className="text-emerald-700">Gestão</Link>}
-          <form action={sair}>
-            <button className="text-slate-600">Sair</button>
-          </form>
+          <BotaoSair />
         </div>
       </header>
       <main className="px-4 py-5">
+        <MeuOffline />
         {testeVencido(org) ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             O período de teste da empresa terminou. Assim que a empresa escolher um plano, o Meu EHS volta a funcionar e

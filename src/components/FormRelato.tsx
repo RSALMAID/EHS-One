@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import { relatarEvento } from "@/app/app/eventos/actions";
+import { guardarRelato } from "@/lib/filaOffline";
 
 type Opcao = { id: string; label: string };
 
@@ -14,9 +18,33 @@ export function FormRelato({
   voltar: string;
   celular?: boolean;
 }) {
-  const agora = new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T");
+  const [agora] = useState(() =>
+    new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T"),
+  );
+  const [guardado, setGuardado] = useState(false);
+
+  // No celular, sem internet o relato fica guardado e é enviado quando a conexão voltar.
+  async function enviar(formData: FormData) {
+    setGuardado(false);
+    if (celular && !navigator.onLine) {
+      await guardarRelato(formData);
+      setGuardado(true);
+      return;
+    }
+    try {
+      await relatarEvento(formData);
+    } catch (e) {
+      if (celular && (e instanceof TypeError || !navigator.onLine)) {
+        await guardarRelato(formData);
+        setGuardado(true);
+        return;
+      }
+      throw e;
+    }
+  }
+
   return (
-    <form action={relatarEvento} className={`grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm ${celular ? "" : "sm:grid-cols-2"}`}>
+    <form action={enviar} className={`grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm ${celular ? "" : "sm:grid-cols-2"}`}>
       <input type="hidden" name="voltar" value={voltar} />
       <label className={celular ? "" : "sm:col-span-2"}>
         O que foi
@@ -59,6 +87,11 @@ export function FormRelato({
         <label className="flex items-center gap-2">
           <input type="checkbox" name="ocultar" /> Não mostrar meu nome para a gestão
         </label>
+      )}
+      {guardado && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+          Sem internet: o relato ficou guardado neste celular e será enviado sozinho quando a conexão voltar.
+        </p>
       )}
       <div className={celular ? "" : "sm:col-span-2"}>
         <button className={`btn ${celular ? "w-full py-3" : ""}`}>Enviar relato</button>
