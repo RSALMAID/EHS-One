@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Erro } from "@/components/Erro";
+import { type ConteudoRisco, modelosDaBiblioteca, porCategoria } from "@/lib/biblioteca";
 import { requireOrg } from "@/lib/org";
 import { NivelBadge, PROBABILIDADE, SEVERIDADE, TIPOS_RISCO } from "@/lib/risco";
 import { createClient } from "@/lib/supabase/server";
@@ -8,7 +9,7 @@ import { criarAcaoDoRisco, removerRisco, salvarRisco, validarRisco } from "@/app
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ erro?: string; editar?: string }>;
+  searchParams: Promise<{ erro?: string; editar?: string; modelo?: string }>;
 };
 
 type Risco = {
@@ -29,7 +30,7 @@ type Risco = {
 
 export default async function AtividadePage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { erro, editar } = await searchParams;
+  const { erro, editar, modelo } = await searchParams;
   const org = await requireOrg();
   const supabase = await createClient();
 
@@ -57,6 +58,18 @@ export default async function AtividadePage({ params, searchParams }: Props) {
   const cargosDo = (riscoId: string) => (vinculos ?? []).filter((v) => v.risk_id === riscoId).map((v) => v.job_role_id);
   const nomeCargo = (cid: string) => cargos?.find((c) => c.id === cid)?.name ?? "";
   const emEdicao = (riscos as Risco[] | null)?.find((r) => r.id === editar);
+  const biblioteca = await modelosDaBiblioteca<ConteudoRisco>("pgr_risco");
+  const escolhido = biblioteca.find((m) => m.code === modelo)?.content;
+  // Risco da biblioteca preenche o formulário de "Novo risco"; nada é salvo até clicar em Salvar.
+  const sug: Partial<Risco> | undefined = escolhido && {
+    risk_type: escolhido.tipo,
+    hazard: escolhido.perigo,
+    source: escolhido.fonte,
+    possible_harm: escolhido.dano,
+    severity: escolhido.severidade,
+    probability: escolhido.probabilidade,
+    existing_controls: escolhido.controles,
+  };
 
   const Formulario = ({ r }: { r?: Risco }) => (
     <form action={salvarRisco} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 sm:grid-cols-2">
@@ -65,7 +78,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       <p className="font-semibold sm:col-span-2">{r ? "Editar risco" : "Novo risco"}</p>
       <label className="text-sm">
         Tipo
-        <select name="tipo" defaultValue={r?.risk_type ?? "fisico"} className="input mt-1">
+        <select name="tipo" defaultValue={(r ?? sug)?.risk_type ?? "fisico"} className="input mt-1">
           {Object.entries(TIPOS_RISCO).map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
@@ -73,19 +86,19 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       </label>
       <label className="text-sm">
         Perigo / fator de risco
-        <input name="perigo" required defaultValue={r?.hazard ?? ""} className="input mt-1" placeholder="Ruído, fumos metálicos, queda de altura…" />
+        <input name="perigo" required defaultValue={(r ?? sug)?.hazard ?? ""} className="input mt-1" placeholder="Ruído, fumos metálicos, queda de altura…" />
       </label>
       <label className="text-sm">
         Fonte ou circunstância
-        <input name="fonte" defaultValue={r?.source ?? ""} className="input mt-1" placeholder="Esmerilhadeira, máquina de solda…" />
+        <input name="fonte" defaultValue={(r ?? sug)?.source ?? ""} className="input mt-1" placeholder="Esmerilhadeira, máquina de solda…" />
       </label>
       <label className="text-sm">
         Possíveis lesões ou agravos
-        <input name="dano" defaultValue={r?.possible_harm ?? ""} className="input mt-1" placeholder="PAIR, queimaduras…" />
+        <input name="dano" defaultValue={(r ?? sug)?.possible_harm ?? ""} className="input mt-1" placeholder="PAIR, queimaduras…" />
       </label>
       <label className="text-sm">
         Severidade
-        <select name="severidade" required defaultValue={r?.severity ?? ""} className="input mt-1">
+        <select name="severidade" required defaultValue={(r ?? sug)?.severity ?? ""} className="input mt-1">
           <option value="" disabled>Escolha</option>
           {SEVERIDADE.slice(1).map((l, i) => (
             <option key={l} value={i + 1}>{l}</option>
@@ -94,7 +107,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       </label>
       <label className="text-sm">
         Probabilidade
-        <select name="probabilidade" required defaultValue={r?.probability ?? ""} className="input mt-1">
+        <select name="probabilidade" required defaultValue={(r ?? sug)?.probability ?? ""} className="input mt-1">
           <option value="" disabled>Escolha</option>
           {PROBABILIDADE.slice(1).map((l, i) => (
             <option key={l} value={i + 1}>{l}</option>
@@ -103,11 +116,11 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       </label>
       <label className="text-sm sm:col-span-2">
         Controles existentes
-        <textarea name="controles" defaultValue={r?.existing_controls ?? ""} rows={2} className="input mt-1" placeholder="Exaustão local, protetor auricular, rodízio…" />
+        <textarea name="controles" defaultValue={(r ?? sug)?.existing_controls ?? ""} rows={2} className="input mt-1" placeholder="Exaustão local, protetor auricular, rodízio…" />
       </label>
       <label className="text-sm">
         Severidade residual (com controles)
-        <select name="sev_residual" defaultValue={r?.residual_severity ?? ""} className="input mt-1">
+        <select name="sev_residual" defaultValue={(r ?? sug)?.residual_severity ?? ""} className="input mt-1">
           <option value="">—</option>
           {SEVERIDADE.slice(1).map((l, i) => (
             <option key={l} value={i + 1}>{l}</option>
@@ -116,7 +129,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       </label>
       <label className="text-sm">
         Probabilidade residual
-        <select name="prob_residual" defaultValue={r?.residual_probability ?? ""} className="input mt-1">
+        <select name="prob_residual" defaultValue={(r ?? sug)?.residual_probability ?? ""} className="input mt-1">
           <option value="">—</option>
           {PROBABILIDADE.slice(1).map((l, i) => (
             <option key={l} value={i + 1}>{l}</option>
@@ -136,7 +149,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       </fieldset>
       <label className="text-sm">
         Nº de trabalhadores expostos
-        <input name="expostos" type="number" min={0} defaultValue={r?.exposed_count ?? ""} className="input mt-1" />
+        <input name="expostos" type="number" min={0} defaultValue={(r ?? sug)?.exposed_count ?? ""} className="input mt-1" />
       </label>
       <div className="flex items-end gap-2">
         <button className="btn">Salvar risco</button>
@@ -221,8 +234,31 @@ export default async function AtividadePage({ params, searchParams }: Props) {
         )}
       </ul>
 
-      <div className="mt-6">
-        <Formulario key={emEdicao?.id ?? "novo"} r={emEdicao} />
+      {!emEdicao && biblioteca.length > 0 && (
+        <form method="get" className="mt-6 flex flex-wrap items-end gap-2 text-sm">
+          <label className="min-w-64 flex-1">
+            Preencher com um risco da Biblioteca EHS One
+            <select name="modelo" defaultValue={modelo ?? ""} className="input mt-1">
+              <option value="">—</option>
+              {porCategoria(biblioteca).map(([cat, lista]) => (
+                <optgroup key={cat} label={cat}>
+                  {lista.map((m) => (
+                    <option key={m.code} value={m.code}>{m.title}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <button className="btn-ghost">Preencher</button>
+        </form>
+      )}
+      {sug && !emEdicao && (
+        <p className="mt-2 text-xs text-slate-500">
+          Formulário preenchido com o modelo. Ajuste fonte, nota e controles à realidade desta atividade antes de salvar.
+        </p>
+      )}
+      <div className="mt-3">
+        <Formulario key={emEdicao?.id ?? modelo ?? "novo"} r={emEdicao} />
       </div>
     </div>
   );

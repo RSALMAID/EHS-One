@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { ConteudoTreinamento } from "@/lib/biblioteca";
 import { campo, seErro } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -172,4 +173,33 @@ export async function criarAcaoTreinamento(formData: FormData) {
   seErro(`${PATH}/pendencias`, error);
   revalidatePath("/app/acoes");
   redirect("/app/acoes");
+}
+
+/** Copia treinamentos da Biblioteca EHS One para o cadastro da empresa. */
+export async function adicionarTreinamentosDaBiblioteca(formData: FormData) {
+  const org = await requireOrg();
+  const codigos = formData.getAll("modelo").map(String);
+  if (!codigos.length) return;
+  const supabase = await createClient();
+  const [{ data: modelos }, { data: atuais }] = await Promise.all([
+    supabase.from("model_library").select("content").eq("kind", "treinamento").in("code", codigos),
+    supabase.from("trainings").select("name").eq("organization_id", org.id),
+  ]);
+  const existentes = new Set((atuais ?? []).map((t) => t.name.trim().toLowerCase()));
+  const novos = (modelos ?? [])
+    .map((m) => m.content as ConteudoTreinamento)
+    .filter((c) => !existentes.has(c.nome.trim().toLowerCase()))
+    .map((c) => ({
+      organization_id: org.id,
+      name: c.nome,
+      norm_reference: c.nr,
+      workload_hours: c.carga_horas,
+      validity_months: c.validade_meses,
+      syllabus: c.conteudo,
+    }));
+  if (novos.length) {
+    const { error } = await supabase.from("trainings").insert(novos);
+    seErro(PATH, error);
+  }
+  revalidatePath(PATH);
 }

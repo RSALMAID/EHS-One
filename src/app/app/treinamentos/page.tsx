@@ -1,12 +1,14 @@
 import { VazioLista } from "@/components/EstadoVazio";
 import { GraduationCap } from "lucide-react";
 import Link from "next/link";
+import { AdicionarDaBiblioteca } from "@/components/AdicionarDaBiblioteca";
 import { Erro } from "@/components/Erro";
+import { type ConteudoTreinamento, modelosDaBiblioteca } from "@/lib/biblioteca";
 import { dataBR } from "@/lib/datas";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { rotuloTreinamento } from "@/lib/treinamento";
-import { adicionarTreinamento } from "./actions";
+import { adicionarTreinamento, adicionarTreinamentosDaBiblioteca } from "./actions";
 
 type Props = { searchParams: Promise<{ erro?: string }> };
 
@@ -32,6 +34,19 @@ export default async function TreinamentosPage({ searchParams }: Props) {
       .order("held_on", { ascending: false })
       .limit(10),
   ]);
+  const nomes = new Set((treinamentos ?? []).map((t) => t.name.trim().toLowerCase()));
+  const biblioteca = (await modelosDaBiblioteca<ConteudoTreinamento>("treinamento")).map((m) => ({
+    code: m.code,
+    titulo: m.content.nr ? `${m.content.nome} (${m.content.nr})` : m.content.nome,
+    detalhe: [
+      m.content.carga_horas ? `${m.content.carga_horas} h` : null,
+      m.content.validade_meses ? `vale ${m.content.validade_meses} meses` : "não vence",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    grupo: m.content.nr ? "Treinamentos por NR" : "Outros",
+    jaTem: nomes.has(m.content.nome.trim().toLowerCase()),
+  }));
   const cargosDo = (id: string) =>
     (exigidos ?? [])
       .filter((e) => e.training_id === id)
@@ -79,6 +94,12 @@ export default async function TreinamentosPage({ searchParams }: Props) {
           <button className="btn">Adicionar</button>
         </div>
       </form>
+
+      <AdicionarDaBiblioteca
+        acao={adicionarTreinamentosDaBiblioteca}
+        itens={biblioteca}
+        rotulo="Adicionar treinamentos da Biblioteca EHS One"
+      />
 
       <ul className="mt-6 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm text-sm">
         {(treinamentos ?? []).map((t) => (
