@@ -56,7 +56,7 @@ export const NAV: NavGroup[] = [
       { label: "Setores", href: "/app/setores", phase: "MVP", icon: Network },
       { label: "Cargos e funções", href: "/app/cargos", phase: "MVP", icon: BriefcaseBusiness },
       { label: "Trabalhadores", href: "/app/trabalhadores", phase: "MVP", icon: Users },
-      { label: "Terceiros", phase: "V2", icon: Handshake },
+      { label: "Terceiros", href: "/app/contratadas", phase: "MVP", module: "terceiros", icon: Handshake },
     ],
   },
   {

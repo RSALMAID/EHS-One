@@ -9,7 +9,8 @@ export type Role =
   | "trabalhador"
   | "medico"
   | "consultor"
-  | "executivo";
+  | "executivo"
+  | "contratada";
 
 export type CurrentOrg = {
   id: string;
@@ -21,9 +22,12 @@ export type CurrentOrg = {
   workerId: string | null;
 };
 
-/** Perfis que usam a área de Gestão. O trabalhador usa só o Meu EHS; o executivo, só o Painel. */
+/**
+ * Perfis que usam a área de Gestão. O trabalhador usa só o Meu EHS; o executivo, só o Painel;
+ * o responsável da contratada, só o portal /terceiro.
+ */
 export function ehEquipe(role: Role) {
-  return role !== "trabalhador" && role !== "executivo";
+  return role !== "trabalhador" && role !== "executivo" && role !== "contratada";
 }
 
 /** Quem pode abrir o Painel: a equipe e o executivo. */
@@ -41,6 +45,7 @@ export function perfisConvidaveis(role: Role): Role[] {
 /** Tela inicial de cada perfil. */
 export function inicioDoPerfil(role: Role) {
   if (ehEquipe(role)) return "/app";
+  if (role === "contratada") return "/terceiro";
   return role === "executivo" ? "/painel" : "/meu";
 }
 

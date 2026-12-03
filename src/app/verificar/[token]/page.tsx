@@ -41,6 +41,21 @@ export default async function VerificarPage({ params }: Props) {
             </p>
           </div>
 
+          {typeof c.liberado === "boolean" && (
+            <div className={`mt-3 rounded-xl border p-4 ${c.liberado ? "border-emerald-300 bg-emerald-50" : "border-red-300 bg-red-50"}`}>
+              <p className={`text-lg font-bold ${c.liberado ? "text-emerald-800" : "text-red-800"}`}>
+                {c.liberado ? "🟢 Liberado para entrar" : "🔴 Bloqueado"}
+              </p>
+              <p className="text-sm text-slate-700">Terceiro da {c.contratada_nome ?? "contratada"}</p>
+              {!c.liberado &&
+                (c.motivos?.length ? (
+                  <p className="mt-1 text-sm text-red-800">{c.motivos.join(" · ")}</p>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-600">O motivo aparece para a equipe de segurança logada.</p>
+                ))}
+            </div>
+          )}
+
           <h2 className="mt-5 font-semibold">Treinamentos</h2>
           <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-sm">
             {c.treinamentos.map((t) => {

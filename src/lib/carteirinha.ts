@@ -27,6 +27,9 @@ export type Conferencia = {
   contratada: boolean;
   treinamentos: { nome: string; nr: string | null; realizado: string; vence: string | null }[];
   equipe?: boolean;
+  liberado?: boolean;
+  contratada_nome?: string | null;
+  motivos?: string[];
   aso?: { resultado: string; emitido: string; proximo: string | null } | null;
 };
 

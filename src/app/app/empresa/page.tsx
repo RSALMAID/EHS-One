@@ -18,6 +18,7 @@ const PERFIS: Record<string, { nome: string; texto: string }> = {
   consultor: { nome: "Consultor", texto: "a Gestão, como apoio externo" },
   executivo: { nome: "Executivo", texto: "só o Painel de indicadores" },
   trabalhador: { nome: "Trabalhador", texto: "só o Meu EHS" },
+  contratada: { nome: "Contratada", texto: "só o portal da própria empresa terceira" },
 };
 
 type Props = { searchParams: Promise<{ erro?: string }> };
