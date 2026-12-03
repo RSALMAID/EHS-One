@@ -22,8 +22,80 @@ export const taxa = (n: number, hht: number | null) => (hht ? (n * MILHAO) / hht
 export const fmt = (n: number | null, casas = 2) =>
   n === null ? "—" : n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
-/** Tudo o que o Painel mostra para um ano. Cada consulta respeita a RLS (só a equipe vê). */
-export async function indicadores(orgId: string, ano: number) {
+export type FiltroPainel = { unidade?: string | null; setor?: string | null };
+
+type Rpc = {
+  meses: { mes: number; hht: number | null; trabalhadores: number | null; eventos: number; desvios: number; comLesao: number; comAfastamento: number; dias: number }[];
+  porTipo: Record<string, number> | null;
+  acoes: { abertas: number; atrasadas: number; concluidasNoAno: number };
+  inspecoes: { concluidas: number; conformes: number; naoConformidades: number; porMes: [number, number][] };
+  dds: { realizados: number; presencas: number; porMes: number[] };
+};
+
+/**
+ * Tudo o que o Painel mostra para um ano, com filtro opcional de unidade ou setor.
+ * Usa a função do banco painel_indicadores (0021), que também atende o perfil Executivo.
+ * Se o banco ainda não tem a 0021, cai nas consultas antigas (sem filtro).
+ */
+export async function indicadores(orgId: string, ano: number, filtro: FiltroPainel = {}) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("painel_indicadores", {
+    p_org: orgId,
+    p_ano: ano,
+    p_unidade: filtro.unidade || null,
+    p_setor: filtro.setor || null,
+  });
+  if (!error && data) return montar(data as Rpc);
+  if (error && !["PGRST202", "42883"].includes(error.code ?? "")) {
+    console.error("painel_indicadores falhou:", error);
+  }
+  return indicadoresDireto(orgId, ano);
+}
+
+function montar(r: Rpc) {
+  const meses: Mes[] = r.meses.map((m) => ({
+    ...m,
+    hht: m.hht === null ? null : Number(m.hht),
+    tf: taxa(m.comLesao, m.hht === null ? null : Number(m.hht)),
+    tg: taxa(m.dias, m.hht === null ? null : Number(m.hht)),
+  }));
+  const soma = (f: (m: Mes) => number) => meses.reduce((s, m) => s + f(m), 0);
+  const hhtAno = soma((m) => m.hht ?? 0) || null;
+  const total = {
+    hht: hhtAno,
+    comLesao: soma((m) => m.comLesao),
+    comAfastamento: soma((m) => m.comAfastamento),
+    dias: soma((m) => m.dias),
+    mesesSemHht: meses.filter((m) => m.hht === null && (m.comLesao > 0 || m.dias > 0)).length,
+  };
+  const c = r.inspecoes.conformes;
+  const n = r.inspecoes.naoConformidades;
+  return {
+    meses,
+    total,
+    tf: taxa(total.comLesao, hhtAno),
+    tg: taxa(total.dias, hhtAno),
+    porTipo: r.porTipo ?? {},
+    acoes: r.acoes,
+    inspecoes: { concluidas: r.inspecoes.concluidas, naoConformidades: n, conformidade: c + n ? Math.round((c / (c + n)) * 100) : null },
+    dds: { realizados: r.dds.realizados, presencas: r.dds.presencas },
+    conformidadeMes: r.inspecoes.porMes.map(([s, nc]) => (s + nc ? Math.round((s / (s + nc)) * 100) : null)),
+    ddsMes: r.dds.porMes,
+  };
+}
+
+export type Indicadores = Awaited<ReturnType<typeof indicadores>>;
+
+/** Unidades e setores para os filtros do Painel. Lista vazia se o banco não tem a 0021. */
+export async function filtrosPainel(orgId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("painel_filtros", { p_org: orgId });
+  const f = data as { unidades: { id: string; nome: string }[]; setores: { id: string; nome: string; unidade: string | null }[] } | null;
+  return { unidades: f?.unidades ?? [], setores: f?.setores ?? [] };
+}
+
+/** Consultas antigas (antes da 0021). Cada consulta respeita a RLS (só a equipe vê). */
+async function indicadoresDireto(orgId: string, ano: number) {
   const supabase = await createClient();
   const ini = `${ano}-01-01`;
   const fim = `${ano + 1}-01-01`;

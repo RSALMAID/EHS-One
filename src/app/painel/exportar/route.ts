@@ -4,8 +4,9 @@ import { TIPOS_EVENTO } from "@/lib/eventos";
 import { STATUS_ACAO } from "@/lib/acoes";
 import { indicadores, MESES } from "@/lib/indicadores";
 import { liberado, modulosLiberados } from "@/lib/modulos";
-import { ehEquipe, requireOrg } from "@/lib/org";
+import { ehEquipe, requireOrg, vePainel } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
+import { planilhaXlsx } from "@/lib/xlsx";
 
 /** CSV com ";" e BOM, que o Excel em português abre direto com acentos. */
 function csv(linhas: (string | number | null | undefined)[][]) {
@@ -19,12 +20,16 @@ function csv(linhas: (string | number | null | undefined)[][]) {
 
 export async function GET(req: NextRequest) {
   const org = await requireOrg();
-  if (!ehEquipe(org.role) || !liberado(await modulosLiberados(org.id), "dashboard")) {
+  const sp = req.nextUrl.searchParams;
+  const tipo = sp.get("tipo") ?? "indicadores";
+  // O executivo só exporta os indicadores consolidados; listas com nomes e relatos ficam com a equipe.
+  const pode = ehEquipe(org.role) || (vePainel(org.role) && tipo === "indicadores");
+  if (!pode || !liberado(await modulosLiberados(org.id), "dashboard")) {
     return new NextResponse("Sem acesso", { status: 403 });
   }
-  const tipo = req.nextUrl.searchParams.get("tipo") ?? "indicadores";
+  const formato = sp.get("formato") === "xlsx" ? "xlsx" : "csv";
   const anoAtual = Number(hoje().slice(0, 4));
-  const pedido = Number(req.nextUrl.searchParams.get("ano"));
+  const pedido = Number(sp.get("ano"));
   const ano = pedido >= 2000 && pedido <= anoAtual ? pedido : anoAtual;
   const supabase = await createClient();
   let linhas: (string | number | null | undefined)[][];
@@ -96,15 +101,21 @@ export async function GET(req: NextRequest) {
   } else if (tipo === "hht") {
     const { data } = await supabase
       .from("hht_records")
-      .select("month, workers_count, hours_worked, notes")
+      .select("month, workers_count, hours_worked, notes, units(name)")
       .eq("organization_id", org.id)
       .order("month");
     linhas = [
-      ["Mês", "Trabalhadores", "HHT", "Observação"],
-      ...(data ?? []).map((h) => [h.month.slice(0, 7), h.workers_count, Number(h.hours_worked), h.notes]),
+      ["Mês", "Unidade", "Trabalhadores", "HHT", "Observação"],
+      ...((data ?? []) as unknown as {
+        month: string;
+        workers_count: number | null;
+        hours_worked: number;
+        notes: string | null;
+        units: { name: string } | null;
+      }[]).map((h) => [h.month.slice(0, 7), h.units?.name ?? "Empresa toda", h.workers_count, Number(h.hours_worked), h.notes]),
     ];
   } else {
-    const d = await indicadores(org.id, ano);
+    const d = await indicadores(org.id, ano, { unidade: sp.get("unidade"), setor: sp.get("setor") });
     linhas = [
       ["Mês", "Trabalhadores", "HHT", "Acidentes com lesão", "Com afastamento", "Dias perdidos + debitados", "TF", "TG"],
       ...d.meses.map((m) => [`${MESES[m.mes]}/${ano}`, m.trabalhadores, m.hht, m.comLesao, m.comAfastamento, m.dias, m.tf, m.tg]),
@@ -112,6 +123,15 @@ export async function GET(req: NextRequest) {
     ];
   }
 
+  if (formato === "xlsx") {
+    return new NextResponse(Buffer.from(planilhaXlsx(tipo, linhas)), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="ehs-one-${tipo}-${ano}.xlsx"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   return new NextResponse(csv(linhas), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

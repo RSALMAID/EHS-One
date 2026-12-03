@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { campo, seErro } from "@/lib/form";
-import { requireOrg } from "@/lib/org";
+import { perfisConvidaveis, requireOrg, type Role } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 const PATH = "/app/empresa";
@@ -40,6 +41,35 @@ export async function removerUnidade(formData: FormData) {
   await requireOrg();
   const supabase = await createClient();
   const { error } = await supabase.from("units").delete().eq("id", String(formData.get("id")));
+  seErro(PATH, error);
+  revalidatePath(PATH);
+}
+
+export async function convidarEquipe(formData: FormData) {
+  const org = await requireOrg();
+  const email = (campo(formData, "email") ?? "").toLowerCase();
+  const perfil = campo(formData, "perfil") ?? "";
+  if (!email.includes("@") || !perfisConvidaveis(org.role).includes(perfil as Role)) {
+    redirect(`${PATH}?erro=${encodeURIComponent("Informe um e-mail válido e um perfil que você pode convidar.")}#equipe`);
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("invitations").insert({ organization_id: org.id, email, role: perfil });
+  if (error?.code === "23505") {
+    redirect(`${PATH}?erro=${encodeURIComponent("Já existe um convite pendente para este e-mail.")}#equipe`);
+  }
+  if (error?.code === "22P02") {
+    redirect(
+      `${PATH}?erro=${encodeURIComponent("Este perfil precisa do script 0021_painel_executivo.sql no Supabase.")}#equipe`,
+    );
+  }
+  seErro(PATH, error);
+  revalidatePath(PATH);
+}
+
+export async function cancelarConviteEquipe(formData: FormData) {
+  await requireOrg();
+  const supabase = await createClient();
+  const { error } = await supabase.from("invitations").delete().eq("id", String(formData.get("id")));
   seErro(PATH, error);
   revalidatePath(PATH);
 }
