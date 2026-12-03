@@ -4,6 +4,7 @@ import { Lock, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Logo, LogoSimbolo } from "@/components/Logo";
 import { itemAtual, itemLiberado, NAV } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
@@ -82,13 +83,7 @@ function Lista({ modulos, recolhido = false, aoNavegar }: { modulos: string[]; r
 function Marca({ empresa, recolhido = false }: { empresa: string; recolhido?: boolean }) {
   return (
     <Link href="/app" className={cn("flex items-center gap-2", !recolhido && "px-2")} title="Início">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-700 text-[11px] font-bold text-white">EHS</span>
-      {!recolhido && (
-        <span className="min-w-0">
-          <span className="block text-base font-semibold leading-tight text-slate-900">EHS One</span>
-          <span className="block max-w-40 truncate text-xs text-slate-500">{empresa}</span>
-        </span>
-      )}
+      {recolhido ? <LogoSimbolo className="text-slate-700" /> : <Logo sub={empresa} />}
     </Link>
   );
 }

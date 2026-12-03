@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/Logo";
 
 const MODULOS = [
   ["GRO/PGR", "Inventário de riscos e plano de ação gerados a partir do que você cadastra."],
@@ -13,7 +14,7 @@ export default function Home() {
   return (
     <main className="mx-auto max-w-5xl px-4 py-12 sm:py-20">
       <header className="flex items-center justify-between">
-        <span className="text-lg font-semibold text-emerald-800">EHS One</span>
+        <Logo sub="Segurança inteligente. Gestão total." />
         <Link href="/entrar" className="btn-ghost">
           Entrar
         </Link>

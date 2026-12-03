@@ -80,7 +80,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         )}
         <Topbar modulos={ativos} avisos={lista} painel={painel} meu={!!org.workerId} admin={adminPlataforma === true} />
-        <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 sm:py-8 xl:px-10">{children}</main>
         <footer className="flex items-center justify-center gap-5 border-t border-slate-200 py-4 text-sm md:hidden print:hidden">
           {painel && <Link href="/painel" className="text-emerald-700">Painel</Link>}
           {org.workerId && <Link href="/meu" className="text-emerald-700">Meu EHS</Link>}

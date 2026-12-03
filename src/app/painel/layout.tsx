@@ -4,6 +4,7 @@ import { sair } from "@/app/entrar/actions";
 import { BotaoTema } from "@/components/Tema";
 import { liberado, modulosLiberados } from "@/lib/modulos";
 import { ehEquipe, requireOrg, vePainel } from "@/lib/org";
+import { LogoSimbolo } from "@/components/Logo";
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
   const org = await requireOrg();
@@ -15,7 +16,7 @@ export default async function PainelLayout({ children }: { children: React.React
     <div className="min-h-screen bg-slate-50">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 print:hidden">
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-700 text-xs font-bold text-white">EHS</span>
+          <LogoSimbolo className="text-slate-700" />
           <div>
             <p className="font-semibold leading-tight text-slate-900">Painel executivo</p>
             <p className="text-xs text-slate-500">{org.name}</p>

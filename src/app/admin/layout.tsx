@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { LogoSimbolo } from "@/components/Logo";
 
 /** Área da equipe EHS One: só para administradores da plataforma. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -15,7 +16,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">EHS</span>
+          <LogoSimbolo className="text-slate-700" />
           <p className="font-semibold text-slate-900">Equipe EHS One</p>
         </div>
         <Link href="/app" className="text-sm text-emerald-700 hover:underline">Voltar à Gestão</Link>

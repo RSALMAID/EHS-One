@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cadastrar, entrar } from "./actions";
+import { Logo } from "@/components/Logo";
 
 type Props = {
   searchParams: Promise<{ modo?: string; erro?: string; aviso?: string; next?: string }>;
@@ -11,8 +12,8 @@ export default async function EntrarPage({ searchParams }: Props) {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
-      <Link href="/" className="text-lg font-semibold text-emerald-800">
-        EHS One
+      <Link href="/" aria-label="EHS One">
+        <Logo grande sub="Segurança inteligente. Gestão total." />
       </Link>
       <h1 className="mt-6 text-2xl font-bold">{cadastro ? "Criar conta" : "Entrar"}</h1>
 
