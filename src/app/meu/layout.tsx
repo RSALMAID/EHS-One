@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AbasMeu } from "@/components/AbasMeu";
 import { sair } from "@/app/entrar/actions";
 import { liberado, modulosLiberados } from "@/lib/modulos";
@@ -15,6 +16,7 @@ const ABAS = [
 
 export default async function MeuLayout({ children }: { children: React.ReactNode }) {
   const org = await requireOrg();
+  if (org.role === "executivo") redirect("/painel");
   const equipe = ehEquipe(org.role);
   const modulos = await modulosLiberados(org.id);
   const abas = ABAS.filter((a) => liberado(modulos, a.module)).map(({ href, label, icone }) => ({ href, label, icone }));

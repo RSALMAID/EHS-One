@@ -7,7 +7,7 @@ import { BotaoTema } from "@/components/Tema";
 import { type Aviso, Topbar } from "@/components/Topbar";
 import { hoje, somarDias } from "@/lib/datas";
 import { liberado, modulosLiberados } from "@/lib/modulos";
-import { ehEquipe, requireOrg, testeVencido, trialDaysLeft } from "@/lib/org";
+import { ehEquipe, inicioDoPerfil, requireOrg, testeVencido, trialDaysLeft } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 /** Contagens do sino de avisos. Uma falha (tabela ausente) só zera o aviso. */
@@ -40,7 +40,7 @@ async function avisos(orgId: string, modulos: string[]): Promise<Aviso[]> {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const org = await requireOrg();
-  if (!ehEquipe(org.role)) redirect("/meu");
+  if (!ehEquipe(org.role)) redirect(inicioDoPerfil(org.role));
   const vencido = testeVencido(org);
   if (vencido && (await headers()).get("x-caminho") !== "/app/plano") redirect("/app/plano");
   const supabase = await createClient();

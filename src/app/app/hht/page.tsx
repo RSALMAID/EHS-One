@@ -14,12 +14,16 @@ export default async function HhtPage({ searchParams }: Props) {
   const { erro } = await searchParams;
   const org = await requireOrg();
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("hht_records")
-    .select("id, month, workers_count, hours_worked, notes")
-    .eq("organization_id", org.id)
-    .order("month", { ascending: false })
-    .limit(36);
+  type Linha = { id: string; month: string; workers_count: number; hours_worked: number; notes: string | null; units?: { name: string } | null };
+  const ler = (campos: string) =>
+    supabase.from("hht_records").select(campos).eq("organization_id", org.id).order("month", { ascending: false }).limit(60);
+  const [com, { data: unidades }] = await Promise.all([
+    ler("id, month, workers_count, hours_worked, notes, units(name)"),
+    supabase.from("units").select("id, name").eq("organization_id", org.id).order("name"),
+  ]);
+  // Banco sem a 0021 ainda não tem unidade no HHT.
+  const porUnidade = !com.error;
+  const data = ((porUnidade ? com.data : (await ler("id, month, workers_count, hours_worked, notes")).data) ?? []) as unknown as Linha[];
   const mesAtual = hoje().slice(0, 7);
 
   return (
@@ -28,14 +32,25 @@ export default async function HhtPage({ searchParams }: Props) {
       <p className="mt-1 text-sm text-slate-600">
         Informe todo mês quantas pessoas trabalharam e o total de horas (incluindo horas extras). É a base das taxas de
         frequência e gravidade do <Link href="/painel" className="underline">Painel</Link>. Lançar de novo o mesmo mês
-        substitui o valor.
+        {porUnidade && " e a mesma unidade"} substitui o valor.
+        {porUnidade && !!unidades?.length && " Para ter as taxas por unidade, lance cada unidade separada."}
       </p>
       <Erro mensagem={erro} />
 
-      <form action={salvarHht} className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-4 sm:items-end">
+      <form action={salvarHht} className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-5 sm:items-end">
         <label>
           Mês
           <input name="mes" type="month" required defaultValue={mesAtual} className="input mt-1" />
+        </label>
+        <label>
+          Unidade
+          <select name="unidade" className="input mt-1" disabled={!porUnidade || !unidades?.length}>
+            <option value="">Empresa toda</option>
+            {porUnidade &&
+              (unidades ?? []).map((u) => (
+                <option key={u.id} value={u.id}>{u.name}</option>
+              ))}
+          </select>
         </label>
         <label>
           Trabalhadores
@@ -49,7 +64,7 @@ export default async function HhtPage({ searchParams }: Props) {
           Observação
           <input name="obs" className="input mt-1" />
         </label>
-        <div className="sm:col-span-4">
+        <div className="sm:col-span-5">
           <button className="btn">Salvar mês</button>
           <span className="ml-3 text-xs text-slate-500">
             Sem o controle de ponto? Estimativa: trabalhadores × dias úteis × horas por dia.
@@ -61,6 +76,7 @@ export default async function HhtPage({ searchParams }: Props) {
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
             <th className="px-3 py-2">Mês</th>
+            <th className="px-3 py-2">Unidade</th>
             <th className="px-3 py-2 text-right">Trabalhadores</th>
             <th className="px-3 py-2 text-right">HHT</th>
             <th className="px-3 py-2">Observação</th>
@@ -68,9 +84,10 @@ export default async function HhtPage({ searchParams }: Props) {
           </tr>
         </thead>
         <tbody>
-          {(data ?? []).map((h) => (
+          {data.map((h) => (
             <tr key={h.id} className="border-b border-slate-100">
               <td className="px-3 py-2">{MESES[Number(h.month.slice(5, 7)) - 1]}/{h.month.slice(0, 4)}</td>
+              <td className="px-3 py-2 text-slate-600">{h.units?.name ?? "Empresa toda"}</td>
               <td className="px-3 py-2 text-right">{h.workers_count}</td>
               <td className="px-3 py-2 text-right">{fmt(Number(h.hours_worked), 0)}</td>
               <td className="px-3 py-2 text-slate-600">{h.notes ?? ""}</td>
@@ -82,9 +99,9 @@ export default async function HhtPage({ searchParams }: Props) {
               </td>
             </tr>
           ))}
-          {!data?.length && (
+          {!data.length && (
             <VazioTabela
-              colunas={5}
+              colunas={6}
               icone={Clock}
               titulo="Nenhum mês lançado ainda"
               texto="Lance as horas trabalhadas de cada mês: elas são a base das taxas de frequência e de gravidade."

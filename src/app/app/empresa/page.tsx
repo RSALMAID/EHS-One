@@ -1,7 +1,24 @@
+import { headers } from "next/headers";
 import { Erro } from "@/components/Erro";
-import { requireOrg } from "@/lib/org";
+import { perfisConvidaveis, requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
-import { adicionarUnidade, removerUnidade, salvarEmpresa } from "./actions";
+import {
+  adicionarUnidade,
+  cancelarConviteEquipe,
+  convidarEquipe,
+  removerUnidade,
+  salvarEmpresa,
+} from "./actions";
+
+const PERFIS: Record<string, { nome: string; texto: string }> = {
+  proprietario: { nome: "Proprietário", texto: "tudo, inclusive plano e dados da empresa" },
+  admin_ehs: { nome: "Administrador EHS", texto: "toda a Gestão" },
+  gestor: { nome: "Gestor", texto: "a Gestão do dia a dia" },
+  medico: { nome: "Médico do trabalho", texto: "Gestão e saúde ocupacional" },
+  consultor: { nome: "Consultor", texto: "a Gestão, como apoio externo" },
+  executivo: { nome: "Executivo", texto: "só o Painel de indicadores" },
+  trabalhador: { nome: "Trabalhador", texto: "só o Meu EHS" },
+};
 
 type Props = { searchParams: Promise<{ erro?: string }> };
 
@@ -16,6 +33,18 @@ export default async function EmpresaPage({ searchParams }: Props) {
   ]);
   const setoresPorUnidade = (id: string) => (setores ?? []).filter((s) => s.unit_id === id).length;
   const podeEditar = org.role === "proprietario";
+  const convidaveis = perfisConvidaveis(org.role);
+  const { data: convites } = convidaveis.length
+    ? await supabase
+        .from("invitations")
+        .select("id, email, role, created_at")
+        .eq("organization_id", org.id)
+        .is("accepted_at", null)
+        .is("worker_id", null)
+        .order("created_at", { ascending: false })
+    : { data: null };
+  const h = await headers();
+  const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
 
   return (
     <div className="space-y-8">
@@ -84,6 +113,53 @@ export default async function EmpresaPage({ searchParams }: Props) {
         </ul>
         <p className="mt-2 text-xs text-slate-500">Remover uma unidade remove também os setores dela.</p>
       </section>
+
+      {convidaveis.length > 0 && (
+        <section id="equipe">
+          <h2 className="font-semibold">Acessos da equipe</h2>
+          <p className="text-sm text-slate-600">
+            Convide quem vai usar o sistema com você. A pessoa cria a conta em {site}/entrar com o mesmo e-mail e já entra
+            com o perfil escolhido. Trabalhadores são convidados em Trabalhadores, pela ficha de cada um.
+          </p>
+          <form action={convidarEquipe} className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[2fr_1fr_auto] sm:items-end">
+            <label className="text-sm">
+              E-mail
+              <input name="email" type="email" required className="input mt-1" placeholder="nome@empresa.com.br" />
+            </label>
+            <label className="text-sm">
+              Perfil
+              <select name="perfil" className="input mt-1" defaultValue={convidaveis[0]}>
+                {convidaveis.map((p) => (
+                  <option key={p} value={p}>{PERFIS[p].nome}</option>
+                ))}
+              </select>
+            </label>
+            <button className="btn">Convidar</button>
+          </form>
+          <ul className="mt-2 grid gap-1 text-xs text-slate-500 sm:grid-cols-2">
+            {convidaveis.map((p) => (
+              <li key={p}>
+                <span className="font-medium text-slate-700">{PERFIS[p].nome}:</span> {PERFIS[p].texto}
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
+            {(convites ?? []).map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                <div>
+                  <p className="font-medium">{c.email}</p>
+                  <p className="text-slate-500">{PERFIS[c.role]?.nome ?? c.role} · convite pendente</p>
+                </div>
+                <form action={cancelarConviteEquipe}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <button className="text-xs text-red-600 hover:underline">Cancelar convite</button>
+                </form>
+              </li>
+            ))}
+            {!convites?.length && <li className="px-4 py-6 text-center text-sm text-slate-500">Nenhum convite pendente.</li>}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

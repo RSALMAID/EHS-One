@@ -8,7 +8,8 @@ export type Role =
   | "gestor"
   | "trabalhador"
   | "medico"
-  | "consultor";
+  | "consultor"
+  | "executivo";
 
 export type CurrentOrg = {
   id: string;
@@ -20,9 +21,27 @@ export type CurrentOrg = {
   workerId: string | null;
 };
 
-/** Perfis que usam a área de Gestão. O trabalhador usa só o Meu EHS. */
+/** Perfis que usam a área de Gestão. O trabalhador usa só o Meu EHS; o executivo, só o Painel. */
 export function ehEquipe(role: Role) {
-  return role !== "trabalhador";
+  return role !== "trabalhador" && role !== "executivo";
+}
+
+/** Quem pode abrir o Painel: a equipe e o executivo. */
+export function vePainel(role: Role) {
+  return ehEquipe(role) || role === "executivo";
+}
+
+/** Perfis que cada um pode convidar para a equipe (o banco confere de novo pela RLS). */
+export function perfisConvidaveis(role: Role): Role[] {
+  if (role === "proprietario") return ["admin_ehs", "gestor", "medico", "consultor", "executivo"];
+  if (role === "admin_ehs" || role === "gestor") return ["gestor", "medico"];
+  return [];
+}
+
+/** Tela inicial de cada perfil. */
+export function inicioDoPerfil(role: Role) {
+  if (ehEquipe(role)) return "/app";
+  return role === "executivo" ? "/painel" : "/meu";
 }
 
 /**
