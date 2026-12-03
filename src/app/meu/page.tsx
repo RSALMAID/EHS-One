@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { dataBR, diasAte } from "@/lib/datas";
+import { VERSAO_TERMO } from "@/lib/lgpd";
 import { meusDados } from "@/lib/meu";
 import { RESULTADOS } from "@/lib/saude";
 import { createClient } from "@/lib/supabase/server";
@@ -17,7 +18,7 @@ export default async function MeuInicio() {
     .select("id", { count: "exact", head: true })
     .eq("worker_id", trabalhador.id)
     .is("signed_at", null);
-  const [{ data: comunicados }, { data: lidos }, { count: ddsAbertos }] = await Promise.all([
+  const [{ data: comunicados }, { data: lidos }, { count: ddsAbertos }, termo] = await Promise.all([
     supabase
       .from("announcements")
       .select("id, title, body, expires_on")
@@ -26,7 +27,15 @@ export default async function MeuInicio() {
       .limit(10),
     supabase.from("announcement_reads").select("announcement_id"),
     supabase.from("dds_talks").select("id", { count: "exact", head: true }).eq("status", "aberto"),
+    supabase
+      .from("privacy_consents")
+      .select("id", { count: "exact", head: true })
+      .eq("worker_id", trabalhador.id)
+      .eq("term_version", VERSAO_TERMO)
+      .is("revoked_at", null),
   ]);
+  // Sem o script 0028 no banco a consulta falha: não mostra o aviso.
+  const faltaTermo = !termo.error && !termo.count;
   const jaLidos = new Set((lidos ?? []).map((l) => l.announcement_id));
   const novos = (comunicados ?? []).filter((c) => !jaLidos.has(c.id));
 
@@ -37,6 +46,13 @@ export default async function MeuInicio() {
         {trabalhador.job_roles?.name ?? "Sem cargo"}
         {trabalhador.sectors ? ` · ${trabalhador.sectors.name}` : ""}
       </p>
+
+      {faltaTermo && (
+        <Link href="/meu/privacidade" className="block rounded-lg border border-amber-400 bg-amber-50 p-4">
+          <p className="font-semibold">Termo de privacidade (LGPD)</p>
+          <p className="text-sm">Leia como a empresa cuida dos seus dados de saúde e aceite o termo</p>
+        </Link>
+      )}
 
       {novos.map((c) => (
         <div key={c.id} className="rounded-lg border border-sky-300 bg-sky-50 p-4">
