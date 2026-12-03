@@ -14,7 +14,7 @@ export default async function TrabalhadoresPage({ searchParams }: Props) {
   const [{ data: trabalhadores }, { data: setores }, { data: unidades }, { data: cargos }, { data: convites }] = await Promise.all([
     supabase
       .from("workers")
-      .select("id, full_name, email, is_contractor, active, sector_id, job_role_id, user_id")
+      .select("id, full_name, email, is_contractor, active, sector_id, job_role_id, user_id, leader_id")
       .eq("organization_id", org.id)
       .order("active", { ascending: false })
       .order("full_name"),
@@ -43,6 +43,17 @@ export default async function TrabalhadoresPage({ searchParams }: Props) {
       {(cargos ?? []).map((c) => (
         <option key={c.id} value={c.id}>{c.name}</option>
       ))}
+    </select>
+  );
+
+  const SelectLider = ({ id, value }: { id: string; value?: string | null }) => (
+    <select name="lider" defaultValue={value ?? ""} className="input mt-1">
+      <option value="">— sem líder —</option>
+      {(trabalhadores ?? [])
+        .filter((l) => l.id !== id && (l.active || l.id === value))
+        .map((l) => (
+          <option key={l.id} value={l.id}>{l.full_name}</option>
+        ))}
     </select>
   );
 
@@ -115,7 +126,7 @@ export default async function TrabalhadoresPage({ searchParams }: Props) {
                 </form>
               )}
             </div>
-            <form action={atualizarVinculo} className="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto_auto] sm:items-end">
+            <form action={atualizarVinculo} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto_auto] lg:items-end">
               <input type="hidden" name="id" value={t.id} />
               <label className="text-sm">
                 E-mail
@@ -129,7 +140,11 @@ export default async function TrabalhadoresPage({ searchParams }: Props) {
                 Cargo
                 <SelectCargo value={t.job_role_id} />
               </label>
-              <label className="flex items-center gap-2 text-sm sm:pb-2">
+              <label className="text-sm" title="O líder vê a situação desta pessoa no Meu EHS dele">
+                Líder da equipe
+                <SelectLider id={t.id} value={t.leader_id} />
+              </label>
+              <label className="flex items-center gap-2 text-sm lg:pb-2">
                 <input name="ativo" type="checkbox" defaultChecked={t.active} /> Ativo
               </label>
               <button className="btn-ghost">Salvar</button>
