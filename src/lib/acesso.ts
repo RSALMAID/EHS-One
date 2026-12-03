@@ -19,5 +19,13 @@ export async function hashCodigo(codigo: string): Promise<string> {
 
 /** Caminhos que ficam abertos mesmo com a trava ligada. */
 export function caminhoLivre(path: string): boolean {
-  return path === "/acesso" || path === "/configuracao" || path === "/manifest.webmanifest" || path.startsWith("/icone/") || path === "/sw.js" || path === "/offline";
+  return (
+    path === "/acesso" ||
+    path === "/configuracao" ||
+    path === "/manifest.webmanifest" ||
+    path === "/sw.js" ||
+    path === "/offline" ||
+    path.startsWith("/icone/") ||
+    path.startsWith("/verificar/")
+  );
 }

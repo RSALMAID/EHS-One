@@ -53,6 +53,7 @@ export default async function TrabalhadoresPage({ searchParams }: Props) {
         O vínculo trabalhador → cargo → setor é o que liga cada pessoa aos riscos, exames, EPIs e
         treinamentos. Importação por Excel/CSV chega em seguida.
       </p>
+      <Link href="/app/trabalhadores/carteirinhas" className="btn-ghost mt-3 inline-block">Carteirinhas com QR</Link>
       <Erro mensagem={erro} />
 
       <form id="novo" action={adicionarTrabalhador} className="mt-6 scroll-mt-20 grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 sm:grid-cols-2 lg:grid-cols-3">
