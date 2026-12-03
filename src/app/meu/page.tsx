@@ -81,6 +81,11 @@ export default async function MeuInicio() {
         <p className="text-sm">{ddsAbertos ? "Confirme a presença no DDS de hoje" : "Diálogos de segurança de que você participou"}</p>
       </Link>
 
+      <Link href="/meu/carteirinha" className="block rounded-xl border border-slate-200 bg-white shadow-sm p-4">
+        <p className="font-semibold">Minha carteirinha</p>
+        <p className="text-sm">Cartão com QR para mostrar na portaria</p>
+      </Link>
+
       <Link href="/meu/documentos" className="block rounded-xl border border-slate-200 bg-white shadow-sm p-4">
         <p className="font-semibold">Documentos</p>
         <p className="text-sm">Procedimentos e programas de segurança</p>
