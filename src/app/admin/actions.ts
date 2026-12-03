@@ -49,3 +49,34 @@ export async function responderPedido(formData: FormData) {
   revalidatePath(PATH);
   redirect(`${PATH}?ok=1`);
 }
+
+/** Situação de um pedido de contratação vindo do site. */
+export async function situacaoContratacao(formData: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("sales_leads")
+    .update({ status: String(formData.get("status")) })
+    .eq("id", String(formData.get("id")));
+  seErro(PATH, error);
+  revalidatePath(PATH);
+  redirect(`${PATH}?ok=1`);
+}
+
+/** Nome, descrição, preço e se aparece no site, de cada plano. */
+export async function salvarPlanoSite(formData: FormData) {
+  const supabase = await createClient();
+  const nome = campo(formData, "nome");
+  const { error } = await supabase
+    .from("plans")
+    .update({
+      ...(nome ? { name: nome } : {}),
+      description: campo(formData, "descricao"),
+      price_label: campo(formData, "preco"),
+      listed: formData.get("no_site") === "on",
+    })
+    .eq("code", String(formData.get("code")));
+  seErro(PATH, error);
+  revalidatePath("/planos");
+  revalidatePath(PATH);
+  redirect(`${PATH}?ok=1`);
+}

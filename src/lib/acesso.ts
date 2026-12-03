@@ -20,6 +20,10 @@ export async function hashCodigo(codigo: string): Promise<string> {
 /** Caminhos que ficam abertos mesmo com a trava ligada. */
 export function caminhoLivre(path: string): boolean {
   return (
+    path === "/" ||
+    path === "/planos" ||
+    path === "/contratar" ||
+    path === "/contratar/obrigado" ||
     path === "/acesso" ||
     path === "/configuracao" ||
     path === "/manifest.webmanifest" ||

@@ -21,7 +21,6 @@ import {
   Leaf,
   ListChecks,
   type LucideIcon,
-  Map,
   Megaphone,
   MessagesSquare,
   Network,
@@ -63,7 +62,6 @@ export const NAV: NavGroup[] = [
     title: "Riscos",
     items: [
       { label: "GRO/PGR", href: "/app/pgr", phase: "MVP", module: "pgr", icon: ShieldAlert },
-      { label: "Mapa de riscos", href: "/app/pgr/mapa", phase: "MVP", module: "pgr", icon: Map },
       { label: "Higiene ocupacional", href: "/app/higiene", phase: "MVP", module: "higiene", icon: FlaskConical },
       { label: "Meio ambiente", href: "/app/ambiente", phase: "MVP", module: "meio_ambiente", icon: Leaf },
       { label: "Ergonomia", phase: "V2", module: "higiene", icon: Armchair },

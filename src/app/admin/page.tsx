@@ -2,9 +2,30 @@ import { Erro } from "@/components/Erro";
 import { dataBR, hoje } from "@/lib/datas";
 import { catalogo } from "@/lib/planos";
 import { createClient } from "@/lib/supabase/server";
-import { mudarPlano, responderPedido, salvarModulos } from "./actions";
+import { mudarPlano, responderPedido, salvarModulos, salvarPlanoSite, situacaoContratacao } from "./actions";
 
 type Props = { searchParams: Promise<{ erro?: string; ok?: string }> };
+
+type Lead = {
+  id: string;
+  plan_code: string | null;
+  company: string;
+  cnpj: string | null;
+  contact_name: string;
+  email: string;
+  phone: string | null;
+  employees: number | null;
+  message: string | null;
+  status: string;
+  created_at: string;
+};
+
+const SITUACAO_LEAD: Record<string, string> = {
+  novo: "Novo",
+  em_contato: "Em contato",
+  fechado: "Fechado (empresa cadastrada)",
+  descartado: "Descartado",
+};
 
 type Empresa = {
   id: string;
@@ -22,7 +43,7 @@ type Empresa = {
 export default async function AdminPage({ searchParams }: Props) {
   const { erro, ok } = await searchParams;
   const supabase = await createClient();
-  const [{ data: e, error }, { planos, modulos, inclui }, { data: pedidos }] = await Promise.all([
+  const [{ data: e, error }, { planos, modulos, inclui }, { data: pedidos }, { data: l }] = await Promise.all([
     supabase.rpc("admin_organizations"),
     catalogo(),
     supabase
@@ -30,7 +51,11 @@ export default async function AdminPage({ searchParams }: Props) {
       .select("id, organization_id, requested_plan, note, created_at")
       .eq("status", "pendente")
       .order("created_at"),
+    supabase.from("sales_leads").select("*").order("created_at", { ascending: false }).limit(100),
   ]);
+  // Sem o script 0033 no banco, a consulta falha e a seção some.
+  const leads = (l ?? []) as Lead[];
+  const abertos = leads.filter((x) => x.status === "novo" || x.status === "em_contato");
   const empresas = (e ?? []) as Empresa[];
   const nome = new Map(empresas.map((x) => [x.id, x.name]));
   const nomePlano = (c: string) => planos.find((p) => p.code === c)?.name ?? c;
@@ -45,6 +70,68 @@ export default async function AdminPage({ searchParams }: Props) {
       </p>
       <Erro mensagem={erro ?? error?.message} />
       {ok && <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Salvo.</p>}
+
+      <h2 className="mt-6 font-semibold text-slate-900">
+        Pedidos de contratação pelo site {abertos.length > 0 && <span className="text-emerald-700">({abertos.length} em aberto)</span>}
+      </h2>
+      <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-sm shadow-sm">
+        {leads.map((x) => (
+          <li key={x.id} className={`px-4 py-3 ${x.status === "novo" ? "bg-emerald-50/50" : ""}`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p>
+                  <strong>{x.company}</strong>
+                  {x.cnpj ? ` · CNPJ ${x.cnpj}` : ""} · plano <strong>{x.plan_code ? nomePlano(x.plan_code) : "a definir"}</strong>
+                  {x.employees ? ` · ${x.employees} funcionários` : ""}
+                  <span className="text-slate-500"> · {dataBR(x.created_at.slice(0, 10))}</span>
+                </p>
+                <p className="text-slate-600">
+                  {x.contact_name} · <a href={`mailto:${x.email}`} className="text-emerald-700 underline">{x.email}</a>
+                  {x.phone ? ` · ${x.phone}` : ""}
+                </p>
+                {x.message && <p className="mt-1 whitespace-pre-line text-slate-600">{x.message}</p>}
+              </div>
+              <form action={situacaoContratacao} className="flex items-center gap-2">
+                <input type="hidden" name="id" value={x.id} />
+                <select name="status" defaultValue={x.status} className="input w-auto py-1">
+                  {Object.entries(SITUACAO_LEAD).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
+                <button className="btn-ghost py-1">Salvar</button>
+              </form>
+            </div>
+          </li>
+        ))}
+        {!leads.length && <li className="px-4 py-4 text-center text-slate-500">Nenhum pedido pelo site ainda.</li>}
+      </ul>
+
+      <details className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
+        <summary className="cursor-pointer font-semibold text-slate-900">Planos no site: nome, descrição e preço</summary>
+        <div className="mt-3 space-y-3">
+          {planos.map((p) => (
+            <form key={p.code} action={salvarPlanoSite} className="grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-[1fr_1fr_2fr_auto_auto] sm:items-end">
+              <input type="hidden" name="code" value={p.code} />
+              <label className="text-xs">
+                Nome
+                <input name="nome" defaultValue={p.name} className="input mt-1" />
+              </label>
+              <label className="text-xs">
+                Preço (ex.: R$ 299/mês)
+                <input name="preco" defaultValue={p.price_label ?? ""} placeholder="Sob consulta" className="input mt-1" />
+              </label>
+              <label className="text-xs">
+                Descrição
+                <input name="descricao" defaultValue={p.description ?? ""} className="input mt-1" />
+              </label>
+              <label className="flex items-center gap-2 text-xs sm:pb-2">
+                <input type="checkbox" name="no_site" defaultChecked={p.listed} /> No site
+              </label>
+              <button className="btn-ghost">Salvar</button>
+            </form>
+          ))}
+        </div>
+      </details>
 
       <h2 className="mt-6 font-semibold text-slate-900">Pedidos de mudança de plano</h2>
       <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-sm shadow-sm">
