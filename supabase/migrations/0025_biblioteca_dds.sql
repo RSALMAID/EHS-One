@@ -67,6 +67,8 @@ insert into public.model_library (kind, code, title, category, sort, content) va
   ('dds', 'DDS-049', 'Integração de visitantes e terceiros', 'Comportamento', 49, $j${"tema": "Integração de visitantes e terceiros", "pontos": ["Todo visitante deve receber orientação de segurança.", "Terceiros seguem as mesmas regras e usam EPI.", "Acompanhe visitantes nas áreas de risco.", "Viu alguém sem identificação? Avise."], "pergunta": "Como recebemos um terceiro no setor?", "texto": "• Todo visitante deve receber orientação de segurança.\n• Terceiros seguem as mesmas regras e usam EPI.\n• Acompanhe visitantes nas áreas de risco.\n• Viu alguém sem identificação? Avise.\n\nPergunta para a equipe: Como recebemos um terceiro no setor?"}$j$::jsonb),
   ('dds', 'DDS-050', 'Comunicação na troca de turno', 'Comportamento', 50, $j${"tema": "Comunicação na troca de turno", "pontos": ["Passe as pendências e os riscos para o próximo turno.", "Equipamento com defeito deve ficar identificado e bloqueado.", "Registre o que foi feito, não confie só na memória.", "Dúvida? Pergunte antes de começar."], "pergunta": "O que mais se perde na passagem de turno?", "texto": "• Passe as pendências e os riscos para o próximo turno.\n• Equipamento com defeito deve ficar identificado e bloqueado.\n• Registre o que foi feito, não confie só na memória.\n• Dúvida? Pergunte antes de começar.\n\nPergunta para a equipe: O que mais se perde na passagem de turno?"}$j$::jsonb);
 
+comment on table public.model_library is 'Biblioteca EHS One: modelos globais (0020, 0022, 0025 DDS)';
+
   $sql$;
 end $migracao$;
 
