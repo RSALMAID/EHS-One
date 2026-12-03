@@ -49,6 +49,10 @@ export default async function HigienePage({ searchParams }: Props) {
         químicos. O sistema compara com o limite de tolerância e o nível de ação, e o que passar vira ação no plano do
         PGR.
       </p>
+      <div className="mt-3 flex flex-wrap gap-2 text-sm">
+        <Link href="/app/higiene/laudos" className="rounded-full border border-slate-300 px-3 py-1 hover:border-emerald-700">Laudos (LTCAT, insalubridade, periculosidade)</Link>
+        <Link href="/app/higiene/ppp" className="rounded-full border border-slate-300 px-3 py-1 hover:border-emerald-700">PPP dos trabalhadores</Link>
+      </div>
       <Erro mensagem={erro} />
 
       <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm text-sm">

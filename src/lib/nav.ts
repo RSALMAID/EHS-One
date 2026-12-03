@@ -124,6 +124,8 @@ export const SUBPAGINAS: Record<string, string> = {
   reuniao: "Reunião",
   acessos: "Acessos (LGPD)",
   privacidade: "Privacidade",
+  laudos: "Laudos",
+  ppp: "PPP",
 };
 
 
