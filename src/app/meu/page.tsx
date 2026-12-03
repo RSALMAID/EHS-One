@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { dataBR, diasAte } from "@/lib/datas";
 import { VERSAO_TERMO } from "@/lib/lgpd";
+import { minhaEquipe, pendencias } from "@/lib/equipe";
 import { meusDados } from "@/lib/meu";
 import { RESULTADOS } from "@/lib/saude";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ export default async function MeuInicio() {
     .select("id", { count: "exact", head: true })
     .eq("worker_id", trabalhador.id)
     .is("signed_at", null);
-  const [{ data: comunicados }, { data: lidos }, { count: ddsAbertos }, termo] = await Promise.all([
+  const [{ data: comunicados }, { data: lidos }, { count: ddsAbertos }, termo, equipe] = await Promise.all([
     supabase
       .from("announcements")
       .select("id, title, body, expires_on")
@@ -33,7 +34,9 @@ export default async function MeuInicio() {
       .eq("worker_id", trabalhador.id)
       .eq("term_version", VERSAO_TERMO)
       .is("revoked_at", null),
+    minhaEquipe(),
   ]);
+  const equipePend = equipe.filter((m) => pendencias(m) > 0).length;
   // Sem o script 0028 no banco a consulta falha: não mostra o aviso.
   const faltaTermo = !termo.error && !termo.count;
   const jaLidos = new Set((lidos ?? []).map((l) => l.announcement_id));
@@ -65,6 +68,17 @@ export default async function MeuInicio() {
           </form>
         </div>
       ))}
+
+      {equipe.length > 0 && (
+        <Link href="/meu/equipe" className={`block rounded-lg border p-4 ${equipePend ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"}`}>
+          <p className="font-semibold">Minha equipe</p>
+          <p className="text-sm">
+            {equipePend
+              ? `${equipePend} de ${equipe.length} pessoas com treinamento, ASO ou EPI para resolver`
+              : `Todas as ${equipe.length} pessoas em dia`}
+          </p>
+        </Link>
+      )}
 
       <Link href="/meu/relatar" className="block rounded-lg bg-emerald-700 p-4 text-white">
         <p className="font-semibold">Relatar desvio ou quase acidente</p>

@@ -34,6 +34,7 @@ export async function atualizarVinculo(formData: FormData) {
       email: campo(formData, "email"),
       sector_id: campo(formData, "setor"),
       job_role_id: campo(formData, "cargo"),
+      leader_id: campo(formData, "lider"),
       active: formData.get("ativo") === "on",
     })
     .eq("id", String(formData.get("id")));
