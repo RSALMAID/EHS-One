@@ -85,6 +85,8 @@ export default async function PppPage({ params, searchParams }: Props) {
     supabase.from("exposure_groups").select("id, name").eq("organization_id", org.id).order("name"),
   ]);
   if (!w) notFound();
+  // LGPD: o PPP mostra ASOs, então o acesso fica registrado (sem o script 0028 a chamada só falha).
+  await supabase.rpc("log_health_access", { p_worker: id, p_area: "ppp" });
   const lotacoes = (lot ?? []) as unknown as Lotacao[];
   const grupos = [...new Set(lotacoes.map((l) => l.group_id).filter((g): g is string => !!g))];
   const semGrupo = ["00000000-0000-0000-0000-000000000000"];
