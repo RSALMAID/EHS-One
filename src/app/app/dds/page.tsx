@@ -2,6 +2,7 @@ import { VazioLista } from "@/components/EstadoVazio";
 import { MessagesSquare } from "lucide-react";
 import Link from "next/link";
 import { Erro } from "@/components/Erro";
+import { modelosDaBiblioteca, porCategoria } from "@/lib/biblioteca";
 import { dataBR, hoje } from "@/lib/datas";
 import { numeroDds } from "@/lib/dds";
 import { requireOrg } from "@/lib/org";
@@ -9,10 +10,13 @@ import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
 import { criarDds } from "./actions";
 
-type Props = { searchParams: Promise<{ erro?: string }> };
+type Props = { searchParams: Promise<{ erro?: string; tema?: string }> };
+type ConteudoDds = { tema: string; texto: string };
 
 export default async function DdsPage({ searchParams }: Props) {
-  const { erro } = await searchParams;
+  const { erro, tema } = await searchParams;
+  const biblioteca = await modelosDaBiblioteca<ConteudoDds>("dds");
+  const escolhido = biblioteca.find((m) => m.code === tema)?.content;
   const org = await requireOrg();
   const supabase = await createClient();
   const [{ data }, setores] = await Promise.all([
@@ -44,14 +48,33 @@ export default async function DdsPage({ searchParams }: Props) {
       </p>
       <Erro mensagem={erro} />
 
-      <form id="novo" action={criarDds} className="mt-4 scroll-mt-20 grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
+      {biblioteca.length > 0 && (
+        <form method="get" action="/app/dds#novo" className="mt-4 flex flex-wrap items-end gap-2 text-sm">
+          <label className="min-w-64 flex-1">
+            Usar um tema da Biblioteca EHS One ({biblioteca.length} DDS prontos)
+            <select name="tema" defaultValue={tema ?? ""} className="input mt-1">
+              <option value="">—</option>
+              {porCategoria(biblioteca).map(([cat, lista]) => (
+                <optgroup key={cat} label={cat}>
+                  {lista.map((m) => (
+                    <option key={m.code} value={m.code}>{m.title}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <button className="btn-ghost">Preencher</button>
+        </form>
+      )}
+
+      <form key={tema ?? "novo"} id="novo" action={criarDds} className="mt-4 scroll-mt-20 grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
         <label className="sm:col-span-2">
           Tema
-          <input name="titulo" required className="input mt-1" placeholder="Ex.: uso correto do protetor auricular" />
+          <input name="titulo" required defaultValue={escolhido?.tema ?? ""} className="input mt-1" placeholder="Ex.: uso correto do protetor auricular" />
         </label>
         <label className="sm:col-span-2">
           Conteúdo (o que foi falado; aparece no celular dos participantes)
-          <textarea name="conteudo" rows={3} className="input mt-1" />
+          <textarea name="conteudo" rows={escolhido ? 8 : 3} defaultValue={escolhido?.texto ?? ""} className="input mt-1" />
         </label>
         <label>
           Data
