@@ -46,12 +46,14 @@ const linha = "flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left t
 /** Barra superior da Gestão: caminho, busca ⌘K, "+ Novo", avisos, tema e conta. */
 export function Topbar({
   modulos,
+  administrador,
   avisos,
   painel,
   meu,
   admin,
 }: {
   modulos: string[];
+  administrador: boolean;
   avisos: Aviso[];
   painel: boolean;
   meu: boolean;
@@ -71,7 +73,7 @@ export function Topbar({
     <header className="sticky top-0 z-20 hidden h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-6 backdrop-blur md:flex print:hidden">
       <Caminho />
       <div className="ml-auto flex flex-1 items-center justify-end gap-1.5">
-        <Busca modulos={modulos} />
+        <Busca modulos={modulos} admin={administrador} />
         {novos.length > 0 && (
           <Popover rotulo="Criar novo registro" className="w-64" botao={() => <span className={buttonVariants({ size: "sm" })}><Plus />Novo</span>}>
             {(fechar) =>

@@ -5,16 +5,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo, LogoSimbolo } from "@/components/Logo";
-import { itemAtual, itemLiberado, NAV } from "@/lib/nav";
+import { gruposDoMenu, itemAtual, itemLiberado } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
-function Lista({ modulos, recolhido = false, aoNavegar }: { modulos: string[]; recolhido?: boolean; aoNavegar?: () => void }) {
+function Lista({ modulos, admin, recolhido = false, aoNavegar }: { modulos: string[]; admin: boolean; recolhido?: boolean; aoNavegar?: () => void }) {
   const pathname = usePathname();
   const atual = itemAtual(pathname)?.item.href;
   const base = "flex items-center gap-2.5 rounded-md px-2 py-1.5";
   return (
     <nav className={cn("text-sm", recolhido ? "space-y-3" : "space-y-5")}>
-      {NAV.map((group) => (
+      {gruposDoMenu(admin).map((group) => (
         <div key={group.title}>
           {recolhido ? (
             <div className="mx-2 border-t border-slate-200" />
@@ -89,7 +89,7 @@ function Marca({ empresa, recolhido = false }: { empresa: string; recolhido?: bo
 }
 
 /** Menu da Gestão: fixo à esquerda no computador (recolhível); gaveta no celular. */
-export function Sidebar({ modulos, empresa, recolhidoInicial }: { modulos: string[]; empresa: string; recolhidoInicial: boolean }) {
+export function Sidebar({ modulos, admin, empresa, recolhidoInicial }: { modulos: string[]; admin: boolean; empresa: string; recolhidoInicial: boolean }) {
   const [aberto, setAberto] = useState(false);
   const [recolhido, setRecolhido] = useState(recolhidoInicial);
   const pathname = usePathname();
@@ -120,7 +120,7 @@ export function Sidebar({ modulos, empresa, recolhidoInicial }: { modulos: strin
                 <X className="size-5" />
               </button>
             </div>
-            <Lista modulos={modulos} aoNavegar={() => setAberto(false)} />
+            <Lista modulos={modulos} admin={admin} aoNavegar={() => setAberto(false)} />
           </aside>
         </div>
       )}
@@ -136,7 +136,7 @@ export function Sidebar({ modulos, empresa, recolhidoInicial }: { modulos: strin
           <Marca empresa={empresa} recolhido={recolhido} />
         </div>
         <div className={cn("flex-1 overflow-y-auto py-4", recolhido ? "px-2" : "px-3")}>
-          <Lista modulos={modulos} recolhido={recolhido} />
+          <Lista modulos={modulos} admin={admin} recolhido={recolhido} />
         </div>
         <button
           type="button"

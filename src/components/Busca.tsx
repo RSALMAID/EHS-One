@@ -4,7 +4,7 @@ import { Command } from "cmdk";
 import { Plus, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { itemLiberado, NAV, NOVOS } from "@/lib/nav";
+import { gruposDaBusca, itemLiberado, NOVOS } from "@/lib/nav";
 import { Kbd } from "./ui/kbd";
 
 /** Abre o formulário "#novo" da tela (e o <details>, se estiver fechado). */
@@ -28,7 +28,7 @@ const item =
 const grupo = "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-slate-400";
 
 /** Busca rápida (⌘K / Ctrl+K): vai para qualquer tela ou cria um registro. */
-export function Busca({ modulos }: { modulos: string[] }) {
+export function Busca({ modulos, admin }: { modulos: string[]; admin: boolean }) {
   const [aberto, setAberto] = useState(false);
   const router = useRouter();
   useEffect(() => {
@@ -82,7 +82,7 @@ export function Busca({ modulos }: { modulos: string[] }) {
               </Command.Item>
             ))}
           </Command.Group>
-          {NAV.map((g) => (
+          {gruposDaBusca(admin).map((g) => (
             <Command.Group key={g.title} heading={g.title} className={grupo}>
               {g.items
                 .filter((i) => i.href && itemLiberado(modulos, i.module))

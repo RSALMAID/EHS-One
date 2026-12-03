@@ -25,6 +25,7 @@ import {
   MessagesSquare,
   Network,
   Scale,
+  Settings2,
   ShieldAlert,
   Siren,
   Sparkles,
@@ -34,7 +35,9 @@ import {
 } from "lucide-react";
 
 export type NavItem = { label: string; href?: string; phase: "MVP" | "V2" | "Premium"; module?: string; icon: LucideIcon };
-export type NavGroup = { title: string; items: NavItem[] };
+/** `oculto`: não aparece no menu nem nos cartões do Início (continua valendo para o caminho no topo e para a busca do administrador).
+ *  `admin`: só aparece para quem tem perfil administrador. */
+export type NavGroup = { title: string; items: NavItem[]; oculto?: boolean; admin?: boolean };
 
 // Espelha o mapa de telas: itens com href já existem; os demais aparecem
 // como "em breve" para mostrar a estrutura completa do produto.
@@ -50,6 +53,7 @@ export const NAV: NavGroup[] = [
   },
   {
     title: "Cadastros",
+    oculto: true, // os cadastros ficam numa tela à parte: Administração › Cadastros
     items: [
       { label: "Empresa e unidades", href: "/app/empresa", phase: "MVP", icon: Building2 },
       { label: "Setores", href: "/app/setores", phase: "MVP", icon: Network },
@@ -95,7 +99,27 @@ export const NAV: NavGroup[] = [
       { label: "Plano e módulos", href: "/app/plano", phase: "MVP", icon: CreditCard },
     ],
   },
+  {
+    title: "Administração",
+    admin: true,
+    items: [{ label: "Cadastros", href: "/app/cadastros", phase: "MVP", icon: Settings2 }],
+  },
 ];
+
+/** Perfis administradores da empresa: veem a tela de Cadastros. */
+export function ehAdministrador(role: string) {
+  return role === "proprietario" || role === "admin_ehs";
+}
+
+/** Grupos que a pessoa vê no menu lateral. */
+export function gruposDoMenu(admin: boolean) {
+  return NAV.filter((g) => !g.oculto && (!g.admin || admin));
+}
+
+/** Grupos que a busca (Ctrl K) oferece: o administrador acha tudo, inclusive os cadastros. */
+export function gruposDaBusca(admin: boolean) {
+  return NAV.filter((g) => admin || (!g.oculto && !g.admin));
+}
 
 /** Atalhos do botão "+ Novo" e da busca ⌘K: levam ao formulário de criação de cada tela. */
 export const NOVOS: { label: string; href: string; module?: string; icon: LucideIcon }[] = [
