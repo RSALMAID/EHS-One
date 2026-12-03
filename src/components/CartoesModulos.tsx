@@ -9,6 +9,7 @@ const DESCRICAO: Record<string, string> = {
   "/app/empresa": "Dados da empresa, CNPJ, grau de risco e unidades",
   "/app/setores": "Áreas de cada unidade, base do PGR e do mapa",
   "/app/cargos": "Funções, riscos, exames, EPIs e treinamentos exigidos",
+  "/app/equipe": "Incluir, editar e desligar as pessoas da empresa",
   "/app/trabalhadores": "Cadastro, vínculo, líder, convite e carteirinha",
   "/app/contratadas": "Empresas terceiras, documentos e liberação",
   "/app/pgr": "Inventário de riscos e plano de ação do PGR",

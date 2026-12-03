@@ -52,6 +52,11 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    title: "Equipe",
+    // Tela do dia a dia do gestor: incluir, editar e desligar trabalhadores (sem mexer em setores e cargos).
+    items: [{ label: "Trabalhadores", href: "/app/equipe", phase: "MVP", icon: Users }],
+  },
+  {
     title: "Cadastros",
     oculto: true, // os cadastros ficam numa tela à parte: Administração › Cadastros
     items: [
@@ -130,7 +135,7 @@ export const NOVOS: { label: string; href: string; module?: string; icon: Lucide
   { label: "Nova permissão de trabalho", href: "/app/pt#novo", module: "apr_pt", icon: FileKey },
   { label: "Novo DDS", href: "/app/dds#novo", module: "dds", icon: MessagesSquare },
   { label: "Novo documento", href: "/app/documentos#novo", module: "documentos", icon: FolderOpen },
-  { label: "Novo trabalhador", href: "/app/trabalhadores#novo", icon: Users },
+  { label: "Novo trabalhador", href: "/app/equipe?novo=1#novo", icon: Users },
 ];
 
 /** Nomes das subpáginas, para o caminho (breadcrumb) no topo. */
