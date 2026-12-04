@@ -113,7 +113,7 @@ export async function criarApr(formData: FormData) {
       .insert({ organization_id: org.id, apr_id: data!.id, worker_id: org.workerId, role: "responsavel" });
   }
   revalidatePath(base);
-  redirect(`${base}/${data!.id}`);
+  redirect(`${base}/${data!.id}/montar`);
 }
 
 export async function adicionarEtapa(formData: FormData) {
