@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { finalizarApr, salvarPassoApr, salvarPerigoApr } from "@/app/app/apr/actions";
+import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { Erro } from "@/components/Erro";
 import {
   CLIMA, EPIS_ESPECIFICOS, LIMITACOES, PASSOS, PERIGOS, pendencias, rotuloDe, type Blocos,
@@ -74,7 +75,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
   const rodape = (
     <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
       {n > 1 ? <Link href={`${voltar}/montar?passo=${n - 1}`} className="btn-ghost">← Voltar</Link> : <span />}
-      <button className="btn min-w-40">Salvar e seguir →</button>
+      <BotaoEnviar className="btn min-w-40">Salvar e seguir →</BotaoEnviar>
     </div>
   );
   const card = "mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
@@ -274,7 +275,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               ) : (
                 <Link href={`${voltar}/montar?passo=3`} className="btn-ghost">← Meteorologia</Link>
               )}
-              <button className="btn min-w-40">{posAtual === PERIGOS.length - 1 ? "Salvar e ir para EPI →" : "Salvar e ir ao próximo →"}</button>
+              <BotaoEnviar className="btn min-w-40">{posAtual === PERIGOS.length - 1 ? "Salvar e ir para EPI →" : "Salvar e ir ao próximo →"}</BotaoEnviar>
             </div>
           </form>
         </div>
