@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   Clock,
   Construction,
+  Hand,
   CreditCard,
   FileKey,
   FileWarning,
@@ -90,6 +91,7 @@ export const NAV: NavGroup[] = [
       { label: "APR digital", href: "/app/apr", phase: "MVP", module: "apr_pt", icon: FileWarning },
       { label: "Permissão de trabalho", href: "/app/pt", phase: "MVP", module: "apr_pt", icon: FileKey },
       { label: "Eventos e desvios", href: "/app/eventos", phase: "MVP", module: "eventos", icon: Siren },
+      { label: "Recusas de atividade", href: "/app/recusas", phase: "MVP", module: "eventos", icon: Hand },
     ],
   },
   {

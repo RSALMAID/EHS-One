@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SituacaoFuncionarios } from "@/components/contratadas/SituacaoFuncionarios";
 import { DocumentosContratada } from "@/components/contratadas/DocumentosContratada";
 import { Erro } from "@/components/Erro";
@@ -33,6 +34,10 @@ export default async function PortalTerceiro({ searchParams }: Props) {
 
   return (
     <div>
+      <Link href="/terceiro/recusa" className="mb-4 block rounded-lg border-2 border-red-300 bg-red-50 p-4">
+        <p className="font-semibold text-red-900">Recusar atividade por risco</p>
+        <p className="text-sm text-red-800">Registre quando não for executar ou continuar por causa de um risco</p>
+      </Link>
       <h1 className="text-xl font-bold">{c.name}</h1>
       <p className="text-sm text-slate-600">
         {c.service ?? "Contratada"}
