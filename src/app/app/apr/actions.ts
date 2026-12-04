@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr";
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
+import { lerBloco } from "@/lib/aprBlocos";
 import { campo, seErro, voltaSegura } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -169,6 +170,37 @@ export async function salvarCabecalhoApr(formData: FormData) {
   if (!data?.length) erro(volta, "Sem permissão para alterar esta APR.");
   ok(volta);
 }
+
+/** Um passo do assistente da APR: grava o cabeçalho (passo 1) ou um bloco (passos 2 a 6) e vai ao próximo. */
+export async function salvarPassoApr(formData: FormData) {
+  await requireOrg();
+  const base = formData.get("base") === "/meu" ? "/meu" : "/app";
+  const id = String(formData.get("id"));
+  const passo = Number(formData.get("passo"));
+  const volta = voltaSegura(`${base}/apr/${id}/montar`, "/app/apr");
+  const { supabase } = await usuario();
+  let mudanca: Record<string, unknown>;
+  if (passo === 1) {
+    const titulo = campo(formData, "titulo");
+    if (!titulo) return erroPasso(volta, passo, "Diga qual é a tarefa.");
+    mudanca = { title: titulo, planned_on: campo(formData, "data") ?? undefined, ...cabecalhoApr(formData) };
+  } else {
+    const bloco = lerBloco(passo, formData);
+    if (!bloco) return erroPasso(volta, passo, "Passo desconhecido.");
+    const { data: atual, error: e0 } = await supabase.from("aprs").select("blocos").eq("id", id).maybeSingle();
+    seErro(volta, e0);
+    if (!atual) return erroPasso(volta, passo, "Sem permissão para alterar esta APR.");
+    mudanca = { blocos: { ...(atual.blocos as object), [bloco[0]]: bloco[1] } };
+  }
+  const { data, error } = await supabase.from("aprs").update(mudanca).eq("id", id).select("id");
+  if (error) return erroPasso(volta, passo, error.message);
+  if (!data?.length) return erroPasso(volta, passo, "Sem permissão para alterar esta APR.");
+  revalidatePath(`${base}/apr/${id}`);
+  redirect(`${volta}?passo=${Math.min(passo + 1, 7)}`);
+}
+
+const erroPasso = (volta: string, passo: number, msg: string): never =>
+  redirect(`${volta}?passo=${passo}&erro=${encodeURIComponent(msg)}`);
 
 export async function removerEtapa(formData: FormData) {
   await requireOrg();

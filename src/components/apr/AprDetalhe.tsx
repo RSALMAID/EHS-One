@@ -20,6 +20,8 @@ import { CompararRevisoes, type Retrato } from "./CompararRevisoes";
 import { requireOrg } from "@/lib/org";
 import { NivelBadge, PROBABILIDADE, SEVERIDADE } from "@/lib/risco";
 import { createClient } from "@/lib/supabase/server";
+import { ResumoBlocos } from "./AprMontar";
+import type { Blocos } from "@/lib/aprBlocos";
 import { Participantes, type Assinante } from "./Participantes";
 
 type Apr = {
@@ -44,6 +46,7 @@ type Apr = {
   revision: number;
   revision_reason: string | null;
   contractors: { name: string } | null;
+  blocos: Blocos | null;
 };
 type Etapa = {
   id: string;
@@ -80,7 +83,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
   const [{ data }, { data: etapas }, { data: assinaturas }, { data: pessoas }, { data: pts }, { data: revs }, { data: contratadas }] = await Promise.all([
     supabase
       .from("aprs")
-      .select("id, number, title, location, planned_on, description, status, created_by, reviewed_at, review_notes, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, matrix_version, revision, revision_reason, sectors(name), contractors(name)")
+      .select("id, number, title, location, planned_on, description, status, created_by, reviewed_at, review_notes, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, matrix_version, revision, revision_reason, blocos, sectors(name), contractors(name)")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("apr_steps").select("*").eq("apr_id", id).order("position"),
@@ -175,6 +178,13 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         </details>
       )}
       <Erro mensagem={erro} />
+      <section className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Perigos e preparo (blocos)</h2>
+          {editavel && <Link href={`${voltar}/montar`} className="btn-ghost print:hidden">Montar passo a passo</Link>}
+        </div>
+        <div className="mt-2"><ResumoBlocos blocos={apr.blocos ?? {}} /></div>
+      </section>
       {apr.review_notes && (
         <p className={`mt-3 rounded-md px-3 py-2 text-sm ${apr.status === "reprovada" ? "bg-amber-50 text-amber-900" : "bg-slate-50"}`}>
           Revisão em {dataHora(apr.reviewed_at)}: {apr.review_notes}
