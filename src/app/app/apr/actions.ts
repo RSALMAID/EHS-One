@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr";
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
 import { type Blocos, type FotoBloqueio, FOTO_BLOQUEIO_BYTES, FOTOS_BLOQUEIO_MAX, bloqueantes, lerBloco, lerPerigo, pendencias, PERIGOS } from "@/lib/aprBlocos";
-import { campo, seErro, voltaSegura } from "@/lib/form";
+import { campo, seErro, traduzErro, voltaSegura } from "@/lib/form";
 import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
@@ -42,7 +42,7 @@ function cabecalhoApr(formData: FormData) {
     equipment_tag: campo(formData, "ativo"),
     contractor_id: campo(formData, "executante"),
     window_start: deLocal(campo(formData, "janela_inicio")),
-    window_end: deLocal(campo(formData, "janela_fim")),
+    window_end: null, // vigência só tem a data de início (pedido do Raul, 04/12)
     simultaneous_activities: campo(formData, "simultaneas"),
     interfaces: campo(formData, "interfaces"),
   };
@@ -212,7 +212,7 @@ export async function salvarPassoApr(formData: FormData) {
   const faltas = bloqueantes(pendencias(cab, blocos)[passo] ?? []);
   if (faltas.length) return erroPasso(volta, passo, faltas.join(" "));
   const { data, error } = await supabase.from("aprs").update(mudanca).eq("id", id).select("id");
-  if (error) return erroPasso(volta, passo, error.message);
+  if (error) return erroPasso(volta, passo, traduzErro(error.message));
   if (!data?.length) return erroPasso(volta, passo, "Sem permissão para alterar esta APR.");
   revalidatePath(`${base}/apr/${id}`);
   redirect(`${volta}?passo=${Math.min(passo + 1, 7)}`);
@@ -507,3 +507,4 @@ export async function encerrarPt(formData: FormData) {
   seErro(volta, error);
   ok(volta);
 }
+

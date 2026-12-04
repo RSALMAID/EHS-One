@@ -154,9 +154,8 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
             </select>
           </label>
           <label className="text-sm">Início da vigência<input name="janela_inicio" type="datetime-local" defaultValue={paraInput(apr.window_start)} className="input mt-1" /></label>
-          <label className="text-sm">Fim da vigência<input name="janela_fim" type="datetime-local" defaultValue={paraInput(apr.window_end)} className="input mt-1" /></label>
           <label className="text-sm">Atividades simultâneas<input name="simultaneas" defaultValue={apr.simultaneous_activities ?? ""} className="input mt-1" /></label>
-          <label className="text-sm">Interfaces<input name="interfaces" defaultValue={apr.interfaces ?? ""} className="input mt-1" /></label>
+          <label className="text-sm lg:col-span-2">Interfaces<input name="interfaces" defaultValue={apr.interfaces ?? ""} className="input mt-1" /></label>
           <div className="col-span-full">{rodape}</div>
         </form>
       )}

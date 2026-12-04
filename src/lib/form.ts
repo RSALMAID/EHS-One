@@ -10,7 +10,7 @@ export function campo(formData: FormData, nome: string): string | null {
 export function seErro(path: string, error: { message: string } | null) {
   if (error) {
     console.error(`Erro em ${path}:`, error);
-    redirect(`${path}?erro=${encodeURIComponent(error.message)}`);
+    redirect(`${path}?erro=${encodeURIComponent(traduzErro(error.message))}`);
   }
 }
 
@@ -18,4 +18,13 @@ export function seErro(path: string, error: { message: string } | null) {
 export function voltaSegura(v: FormDataEntryValue | null, padrao: string) {
   const s = String(v ?? "");
   return /^\/(app|meu)\/[a-z0-9/_-]*$/i.test(s) ? s : padrao;
+}
+
+/** Regras do banco com nome técnico: troca pela frase que a pessoa entende. */
+const REGRAS: [string, string][] = [
+  ["aprs_window_check", "O fim da vigência precisa ser depois do início. Confira as datas e as horas."],
+  ["work_permits_check", "O fim da PT precisa ser depois do início."],
+];
+export function traduzErro(msg: string) {
+  return REGRAS.find(([k]) => msg.includes(k))?.[1] ?? msg;
 }
