@@ -45,17 +45,13 @@ export async function NovaApr({ setores, voltar, contratadas = [] }: { setores: 
         Data prevista
         <input name="data" type="date" defaultValue={hoje()} className="input mt-1" />
       </label>
-      <label className="sm:col-span-2">
+      <label>
         Local exato (opcional)
         <input name="local" className="input mt-1" />
       </label>
       <label>
         Início da vigência
         <input name="janela_inicio" type="datetime-local" className="input mt-1" />
-      </label>
-      <label>
-        Fim da vigência
-        <input name="janela_fim" type="datetime-local" className="input mt-1" />
       </label>
       <label>
         Ativo (TAG, opcional)

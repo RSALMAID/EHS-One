@@ -7,7 +7,7 @@ export type Retrato = {
 
 const ROTULO_CAB: Record<string, string> = {
   title: "Tarefa", description: "Descrição e limites", sector: "Setor", location: "Local", planned_on: "Data prevista",
-  window_start: "Janela: início", window_end: "Janela: fim", equipment_tag: "Ativo", contractor: "Executante",
+  window_start: "Início da vigência", equipment_tag: "Ativo", contractor: "Executante",
   front: "Frente (nº)", simultaneous_activities: "Atividades simultâneas", interfaces: "Interfaces", matrix_version: "Matriz",
 };
 const ROTULO_ETAPA: Record<string, string> = {

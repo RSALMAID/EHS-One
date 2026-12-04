@@ -67,7 +67,7 @@ export async function AprImpressao({ id, base }: { id: string; base: "/app" | "/
         <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
           <div className="col-span-2"><dt className="inline text-slate-500">Tarefa: </dt><dd className="inline font-semibold">{apr.title}</dd></div>
           <div><dt className="inline text-slate-500">Elaboração: </dt><dd className="inline">{dataBR(apr.planned_on)}</dd></div>
-          <div><dt className="inline text-slate-500">Vigência: </dt><dd className="inline">{apr.window_start ? `${dataHora(apr.window_start)} a ${dataHora(apr.window_end)}` : "não informada"}</dd></div>
+          <div><dt className="inline text-slate-500">Início da vigência: </dt><dd className="inline">{apr.window_start ? dataHora(apr.window_start) : "não informada"}</dd></div>
           <div><dt className="inline text-slate-500">Área: </dt><dd className="inline">{setor ?? "—"}</dd></div>
           <div><dt className="inline text-slate-500">Local: </dt><dd className="inline">{apr.location ?? "—"}</dd></div>
           <div><dt className="inline text-slate-500">Equipamento: </dt><dd className="inline">{apr.equipment_tag ?? "—"}</dd></div>
