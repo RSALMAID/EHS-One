@@ -1,0 +1,8 @@
+import { AprMontar } from "@/components/apr/AprMontar";
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ passo?: string; erro?: string }> };
+
+export default async function Page({ params, searchParams }: Props) {
+  const [{ id }, { passo, erro }] = await Promise.all([params, searchParams]);
+  return <AprMontar id={id} base="/meu" passo={passo} erro={erro} />;
+}
