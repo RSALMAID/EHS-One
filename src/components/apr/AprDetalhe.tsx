@@ -12,7 +12,7 @@ import {
 } from "@/app/app/apr/actions";
 import { Erro } from "@/components/Erro";
 import { dataBR } from "@/lib/datas";
-import { dataHora, numeroApr, numeroPt, PERGUNTAS_REVISAO, podeAprovar, STATUS_APR, STATUS_PT, TIPOS_PT, VALIDACAO_ETAPA } from "@/lib/apr";
+import { dataHora, numeroApr, numeroPt, PAPEIS, PERGUNTAS_REVISAO, podeAprovar, STATUS_APR, STATUS_PT, TIPOS_PT, VALIDACAO_ETAPA } from "@/lib/apr";
 import { CamposEtapa } from "./CamposEtapa";
 import { CompararRevisoes, type Retrato } from "./CompararRevisoes";
 import { requireOrg, usuarioLogado } from "@/lib/org";
@@ -348,8 +348,9 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
           <form action={novaRevisaoApr} className="mt-3 grid gap-3">
             {hidden}
             <p className="text-slate-600">
-              A APR volta para rascunho e a aba Geral fica travada (é a mesma atividade). A versão R{apr.revision} continua guardada e legível. As avaliações voltam como
-              “pendente” e precisam ser aprovadas de novo.
+              A APR volta para rascunho e a aba Geral fica travada (é a mesma atividade). A versão R{apr.revision} continua guardada e legível,
+              com as assinaturas dela. A equipe continua na lista, mas <strong>todos assinam de novo</strong>: a nova versão só finaliza com as
+              assinaturas novas do Emissor e do Responsável. As avaliações voltam como “pendente”.
             </p>
             <label>Motivo da revisão *<input name="motivo" className="input mt-1" /></label>
             {PERGUNTAS_REVISAO.map(([k, texto]) => (
@@ -383,6 +384,14 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
               <li key={r.revision} className="px-4 py-2">
                 <p className="font-medium">R{r.revision} · {dataHora(r.approved_at)}</p>
                 <p className="text-slate-600">{r.reason}</p>
+                {r.snapshot?.assinaturas && r.snapshot.assinaturas.length > 0 && (
+                  <p className="text-xs text-slate-600">
+                    Assinaram:{" "}
+                    {r.snapshot.assinaturas
+                      .map((x) => `${x.nome} (${PAPEIS[x.papel] ?? x.papel}${x.assinada_em ? `, ${dataHora(x.assinada_em)}` : ", sem assinar"})`)
+                      .join(" · ")}
+                  </p>
+                )}
                 <p className="break-all font-mono text-[10px] text-slate-400">hash {r.hash}</p>
               </li>
             ))}

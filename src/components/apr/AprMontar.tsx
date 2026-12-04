@@ -360,6 +360,12 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               A APR vale com a assinatura de duas pessoas diferentes: o <strong>Emissor</strong> e o <strong>Responsável pela atividade</strong>.
               Não há aprovação de gestor.
             </p>
+            {geralTravado && !travada && (
+              <p className="mt-2 rounded-md bg-sky-50 px-3 py-2 text-sky-900">
+                Nova versão (R{apr.revision + 1}): as assinaturas começam do zero. Todos assinam de novo; as assinaturas da R{apr.revision} ficam
+                guardadas no histórico da APR.
+              </p>
+            )}
             {pendenciasGerais.length > 0 ? (
               <ul className="mt-2 list-disc space-y-1 pl-5 text-amber-900">
                 {pendenciasGerais.map((m) => <li key={m}>{m}</li>)}
