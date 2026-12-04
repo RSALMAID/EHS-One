@@ -8,6 +8,21 @@ export const STATUS_APR: Record<string, string> = {
   encerrada: "Encerrada",
 };
 
+/** Situação de cada etapa da APR (0038). */
+export const VALIDACAO_ETAPA: Record<string, { rotulo: string; cor: string }> = {
+  pendente: { rotulo: "Pendente de aprovação", cor: "bg-amber-100 text-amber-900" },
+  validada: { rotulo: "Validada", cor: "bg-emerald-100 text-emerald-800" },
+  afetada: { rotulo: "Afetada pela revisão", cor: "bg-red-100 text-red-800" },
+};
+
+/** As quatro perguntas obrigatórias de uma nova revisão. Qualquer "sim" exige justificativa. */
+export const PERGUNTAS_REVISAO: [string, string][] = [
+  ["escopo_local", "O escopo ou o local mudou?"],
+  ["equipamento_equipe", "Entrou equipamento ou equipe diferente?"],
+  ["atividade_simultanea", "Surgiu atividade simultânea?"],
+  ["controle_nao_confirmado", "Algum controle não pôde ser confirmado?"],
+];
+
 export const STATUS_PT: Record<string, string> = {
   solicitada: "Solicitada",
   liberada: "Liberada",

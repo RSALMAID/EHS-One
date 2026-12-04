@@ -29,7 +29,11 @@ export default async function AprsPage({ searchParams }: Props) {
     .limit(200);
   if (status === "pendentes") consulta = consulta.eq("status", "aguardando_aprovacao");
   if (status === "abertas") consulta = consulta.in("status", ["rascunho", "aguardando_aprovacao", "reprovada", "aprovada"]);
-  const [{ data }, setores] = await Promise.all([consulta, opcoesSetor(org.id)]);
+  const [{ data }, setores, { data: contratadas }] = await Promise.all([
+    consulta,
+    opcoesSetor(org.id),
+    supabase.from("contractors").select("id, name").eq("organization_id", org.id).eq("active", true).order("name"),
+  ]);
   const aprs = (data ?? []) as unknown as {
     id: string;
     number: number;
@@ -54,7 +58,7 @@ export default async function AprsPage({ searchParams }: Props) {
       <details id="novo" className="mt-4 scroll-mt-20">
         <summary className="cursor-pointer text-sm font-medium text-emerald-800">+ Nova APR</summary>
         <div className="mt-2">
-          <NovaApr setores={setores} voltar="/app/apr" />
+          <NovaApr setores={setores} voltar="/app/apr" contratadas={(contratadas ?? []).map((c) => ({ id: c.id, label: c.name }))} />
         </div>
       </details>
 

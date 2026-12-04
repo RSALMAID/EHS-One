@@ -5,7 +5,7 @@ import { hoje } from "@/lib/datas";
 
 type Opcao = { id: string; label: string };
 
-export async function NovaApr({ setores, voltar }: { setores: Opcao[]; voltar: string }) {
+export async function NovaApr({ setores, voltar, contratadas = [] }: { setores: Opcao[]; voltar: string; contratadas?: Opcao[] }) {
   const modelos = await modelosDaBiblioteca<ConteudoApr>("apr");
   return (
     <form action={criarApr} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
@@ -49,8 +49,29 @@ export async function NovaApr({ setores, voltar }: { setores: Opcao[]; voltar: s
         Local exato (opcional)
         <input name="local" className="input mt-1" />
       </label>
+      <label>
+        Janela prevista: início (obrigatória para aprovar)
+        <input name="janela_inicio" type="datetime-local" className="input mt-1" />
+      </label>
+      <label>
+        Janela prevista: fim
+        <input name="janela_fim" type="datetime-local" className="input mt-1" />
+      </label>
+      <label>
+        Ativo (TAG, opcional)
+        <input name="ativo" className="input mt-1" />
+      </label>
+      <label>
+        Empresa executante (opcional)
+        <select name="executante" className="input mt-1" defaultValue="">
+          <option value="">Própria empresa</option>
+          {contratadas.map((c) => (
+            <option key={c.id} value={c.id}>{c.label}</option>
+          ))}
+        </select>
+      </label>
       <label className="sm:col-span-2">
-        Descrição (opcional)
+        Descrição e limites da tarefa (opcional)
         <textarea name="descricao" rows={2} className="input mt-1" />
       </label>
       <div className="sm:col-span-2">
