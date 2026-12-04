@@ -1,5 +1,9 @@
 type Etapa = Record<string, string | number | null>;
-export type Retrato = { cabecalho: Record<string, string | number | null>; etapas: Etapa[] };
+export type Retrato = {
+  cabecalho: Record<string, string | number | null>;
+  etapas: Etapa[];
+  assinaturas?: { nome: string; papel: string; assinada_em: string | null }[];
+};
 
 const ROTULO_CAB: Record<string, string> = {
   title: "Tarefa", description: "Descrição e limites", sector: "Setor", location: "Local", planned_on: "Data prevista",
