@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { nomeArquivo } from "@/lib/acoes";
 import { campo, seErro } from "@/lib/form";
 import { numeroEvento, TIPOS_EVENTO } from "@/lib/eventos";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 const PATH = "/app/eventos";
@@ -61,9 +61,7 @@ async function gravarRelato(formData: FormData): Promise<{ id?: string; erro?: s
   const descricao = campo(formData, "descricao");
   if (!descricao) return { erro: "Conte o que aconteceu." };
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const { data, error } = await supabase
     .from("events")
     .insert({

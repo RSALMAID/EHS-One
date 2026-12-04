@@ -7,7 +7,7 @@ import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
 import { type Blocos, type FotoBloqueio, FOTO_BLOQUEIO_BYTES, FOTOS_BLOQUEIO_MAX, bloqueantes, lerBloco, lerPerigo, pendencias, PERIGOS } from "@/lib/aprBlocos";
 import { campo, seErro, voltaSegura } from "@/lib/form";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 // Usadas pela Gestão (/app/apr, /app/pt) e pelo Meu EHS (/meu/apr, /meu/pt).
@@ -26,9 +26,7 @@ function nota(formData: FormData, nome: string) {
 
 async function usuario() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   if (!user) redirect("/entrar");
   return { supabase, user };
 }

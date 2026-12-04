@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Erro } from "@/components/Erro";
 import { NovaInspecao } from "@/components/inspecao/NovaInspecao";
 import { dataBR } from "@/lib/datas";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,9 +13,7 @@ export default async function MinhasInspecoesPage({ searchParams }: Props) {
   const { erro } = await searchParams;
   const org = await requireOrg();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const [{ data: modelos }, setores, { data: lista }, { data: eu }] = await Promise.all([
     supabase.from("checklist_templates").select("id, name, equipment").eq("organization_id", org.id).eq("active", true).order("name"),
     opcoesSetor(org.id),

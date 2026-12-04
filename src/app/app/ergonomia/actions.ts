@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { classificarAep, dadosDoFormulario, numeroErgo, pendenciasAep, type DadosAep } from "@/lib/ergonomia";
 import { campo, seErro } from "@/lib/form";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 const PATH = "/app/ergonomia";
@@ -22,9 +22,7 @@ function voltarComErro(path: string, msg: string): never {
 
 async function autor() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   return { supabase, user, nome: (user?.user_metadata?.full_name as string | undefined) || user?.email || "" };
 }
 

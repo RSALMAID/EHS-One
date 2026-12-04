@@ -1,7 +1,7 @@
 import { Erro } from "@/components/Erro";
 import { FormRelato } from "@/components/FormRelato";
 import { numeroEvento, STATUS_EVENTO, TIPOS_EVENTO, TIPOS_RELATO } from "@/lib/eventos";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,9 +11,7 @@ export default async function RelatarPage({ searchParams }: Props) {
   const { erro, ok } = await searchParams;
   const org = await requireOrg();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const [setores, { data: meus }] = await Promise.all([
     opcoesSetor(org.id),
     supabase

@@ -4,7 +4,7 @@ import { encerrarPt, liberarPt, responderChecklist } from "@/app/app/apr/actions
 import { BotaoImprimir } from "@/components/BotaoImprimir";
 import { Erro } from "@/components/Erro";
 import { dataHora, numeroApr, numeroPt, podeAprovar, STATUS_PT, TIPOS_PT } from "@/lib/apr";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { Participantes, type Assinante } from "./Participantes";
 
@@ -35,9 +35,7 @@ const RESPOSTAS = [
 export async function PtDetalhe({ id, base, erro }: { id: string; base: "/app" | "/meu"; erro?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const [{ data }, { data: checks }, { data: assinaturas }, { data: pessoas }] = await Promise.all([
     supabase
       .from("work_permits")

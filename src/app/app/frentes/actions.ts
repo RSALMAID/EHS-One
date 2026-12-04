@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { campo, seErro } from "@/lib/form";
 import { deCampoDataHora, ehTipoVinculo, PROXIMAS } from "@/lib/frentes";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 const PATH = "/app/frentes";
@@ -46,9 +46,7 @@ export async function criarFrente(formData: FormData) {
     voltarComErro(PATH, "O fim previsto não pode ser antes do início.");
   }
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const { data, error } = await supabase
     .from("work_fronts")
     .insert({ organization_id: org.id, created_by: user?.id, ...d })
