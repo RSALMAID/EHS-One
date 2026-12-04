@@ -133,6 +133,8 @@ export async function salvarEvento(formData: FormData) {
       cat_number: campo(formData, "cat"),
       env_aspect: campo(formData, "aspecto"),
       closed_at: status === "concluido" ? new Date().toISOString() : null,
+      // 0036: o relato original fica guardado; mudar o tipo pede motivo (o banco confere).
+      ...(formData.has("motivo_validacao") ? { validation_reason: campo(formData, "motivo_validacao") } : {}),
     })
     .eq("id", id);
   seErro(ev(id), error);

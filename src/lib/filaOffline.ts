@@ -1,24 +1,34 @@
-// Fila de relatos feitos sem internet, guardada no próprio celular (IndexedDB).
-// Só roda no navegador.
+// Fila do que foi feito sem internet, guardada no próprio celular (IndexedDB): relatos e,
+// desde o 0036, checklists de campo. Só roda no navegador.
 
 const BANCO = "ehs-one";
 const LOJA = "relatos";
+const LOJA_CHECKLIST = "checklists";
 
 export type RelatoGuardado = { id?: number; criado: string; campos: [string, string | Blob, string?][] };
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((ok, falha) => {
-    const req = indexedDB.open(BANCO, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(LOJA, { keyPath: "id", autoIncrement: true });
+    const req = indexedDB.open(BANCO, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(LOJA)) db.createObjectStore(LOJA, { keyPath: "id", autoIncrement: true });
+      // Versão 2: checklists, guardados pelo id gerado no aparelho (o mesmo que vai ao banco).
+      if (!db.objectStoreNames.contains(LOJA_CHECKLIST)) db.createObjectStore(LOJA_CHECKLIST, { keyPath: "id" });
+    };
     req.onsuccess = () => ok(req.result);
     req.onerror = () => falha(req.error);
   });
 }
 
-async function loja<T>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function loja<T>(
+  modo: IDBTransactionMode,
+  fn: (s: IDBObjectStore) => IDBRequest<T>,
+  nome: string = LOJA,
+): Promise<T> {
   const db = await abrir();
   return new Promise((ok, falha) => {
-    const req = fn(db.transaction(LOJA, modo).objectStore(LOJA));
+    const req = fn(db.transaction(nome, modo).objectStore(nome));
     req.onsuccess = () => ok(req.result);
     req.onerror = () => falha(req.error);
   });
@@ -45,6 +55,54 @@ export function paraFormData(r: RelatoGuardado) {
     if (v instanceof Blob) f.append(k, new File([v], nome ?? "foto.jpg", { type: v.type }));
     else f.append(k, v);
   }
+  return f;
+}
+
+/* ---------- Checklists de campo (0036) ---------- */
+
+/** Resposta como vai para o banco (submit_inspection). A foto fica à parte, em "fotos". */
+export type RespostaCampo = {
+  item_id: string;
+  answer: "sim" | "nao" | "na";
+  comment?: string;
+  na_reason?: string;
+};
+
+export type ChecklistGuardado = {
+  id: string; // gerado no aparelho; reenviar com o mesmo id não duplica
+  criado: string;
+  modelo: string; // nome, só para mostrar na fila
+  estado: "pendente" | "revisao";
+  erro?: string;
+  payload: {
+    id: string;
+    template_id: string;
+    sector_id?: string;
+    location?: string;
+    equipment_tag?: string;
+    inspected_on: string;
+    inspected_at: string;
+    inspector?: string;
+    inspector_document?: string;
+    company_name?: string;
+    notes?: string;
+    answers: RespostaCampo[];
+  };
+  fotos: [string, Blob, string][]; // [item_id, foto, nome do arquivo]
+};
+
+export async function guardarChecklist(c: ChecklistGuardado) {
+  await loja("readwrite", (s) => s.put(c), LOJA_CHECKLIST);
+  avisar();
+}
+export const checklistsGuardados = () => loja<ChecklistGuardado[]>("readonly", (s) => s.getAll(), LOJA_CHECKLIST);
+export const apagarChecklist = (id: string) => loja("readwrite", (s) => s.delete(id), LOJA_CHECKLIST).then(avisar);
+
+/** Monta o envio para o servidor: o pacote em JSON e as fotos como f_<item>. */
+export function checklistParaFormData(c: ChecklistGuardado) {
+  const f = new FormData();
+  f.append("payload", JSON.stringify(c.payload));
+  for (const [item, foto, nome] of c.fotos) f.append(`f_${item}`, new File([foto], nome, { type: foto.type }));
   return f;
 }
 

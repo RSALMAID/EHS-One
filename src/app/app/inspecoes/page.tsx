@@ -43,7 +43,7 @@ export default async function InspecoesPage({ searchParams }: Props) {
       <h1 className="titulo">Inspeções e checklists</h1>
       <p className="mt-1 text-sm text-slate-600">
         Escolha um modelo, responda no local e conclua. Os trabalhadores também inspecionam pelo Meu EHS, com foto.
-        Cada “Não” (com observação obrigatória) vira uma ação num plano de ação da inspeção.
+        Cada “Não” (com a condição observada) vira um desvio, que a equipe valida e trata; a ação corretiva nasce no tratamento do desvio.
       </p>
       <div className="mt-3">
         <Link href="/app/inspecoes/modelos" className="btn-ghost">Modelos de checklist</Link>{" "}
