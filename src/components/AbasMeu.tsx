@@ -10,7 +10,7 @@ export type Aba = { href: string; label: string; icone: string };
 export function AbasMeu({ abas }: { abas: Aba[] }) {
   const pathname = usePathname();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
       <ul className="mx-auto flex max-w-lg text-center text-[11px]">
         {abas.map((a) => {
           const ativa = a.href === "/meu" ? pathname === "/meu" : pathname === a.href || pathname.startsWith(`${a.href}/`);

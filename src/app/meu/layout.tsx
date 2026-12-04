@@ -25,8 +25,8 @@ export default async function MeuLayout({ children }: { children: React.ReactNod
   const abas = ABAS.filter((a) => liberado(modulos, a.module)).map(({ href, label, icone }) => ({ href, label, icone }));
 
   return (
-    <div className="mx-auto min-h-screen max-w-lg pb-24">
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+    <div className="mx-auto min-h-screen max-w-lg pb-24 print:max-w-none print:pb-0">
+      <header className="sticky top-0 z-20 print:hidden flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
           <LogoSimbolo className="text-slate-700" />
           <div>
