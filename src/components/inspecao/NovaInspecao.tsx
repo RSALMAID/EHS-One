@@ -18,7 +18,7 @@ export function NovaInspecao({
 }) {
   const agora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
   return (
-    <form action={iniciarInspecao} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
+    <form action={iniciarInspecao} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <input type="hidden" name="voltar" value={voltar} />
       <label>
         Checklist
@@ -68,7 +68,7 @@ export function NovaInspecao({
         Empresa
         <input name="empresa" defaultValue={empresa} className="input mt-1" />
       </label>
-      <div className="sm:col-span-2">
+      <div className="col-span-full">
         <button className="btn">Iniciar inspeção</button>
       </div>
     </form>

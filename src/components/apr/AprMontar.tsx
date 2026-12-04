@@ -78,14 +78,14 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
       <BotaoEnviar className="btn min-w-40">Salvar e seguir →</BotaoEnviar>
     </div>
   );
-  const card = "mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
+  const card = "mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:p-6";
   const respondidos = PERIGOS.filter((p) => b.perigos?.[p.id]).length;
   const atual = PERIGOS.find((p) => p.id === perigo) ?? PERIGOS.find((p) => !b.perigos?.[p.id]) ?? PERIGOS[0];
   const posAtual = PERIGOS.findIndex((p) => p.id === atual.id);
   const respAtual = b.perigos?.[atual.id];
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="w-full">
       <div className="flex items-center justify-between gap-3">
         <Link href={voltar} className="text-sm text-emerald-700 underline">← {numeroApr(apr.number)}</Link>
         {logo && (
@@ -121,12 +121,12 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
       )}
 
       {n === 1 && (
-        <form action={salvarPassoApr} className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
+        <form action={salvarPassoApr} className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4 lg:p-6">
           {hidden}
-          <h2 className="font-semibold sm:col-span-2">Geral</h2>
+          <h2 className="font-semibold col-span-full">Geral</h2>
           {geralTravado && (
             <>
-              <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 sm:col-span-2">
+              <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 col-span-full">
                 Nova versão: a aba Geral não muda, porque é a mesma atividade. Vigência, atividades simultâneas e interfaces podem mudar.
               </p>
               <input type="hidden" name="setor" value={apr.sector_id ?? ""} />
@@ -134,7 +134,6 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
             </>
           )}
           <label className="text-sm sm:col-span-2">Tarefa<input name="titulo" required readOnly={geralTravado} defaultValue={apr.title} className="input mt-1" /></label>
-          <label className="text-sm sm:col-span-2">Operação a realizar<textarea name="descricao" rows={2} required readOnly={geralTravado} defaultValue={apr.description ?? ""} className="input mt-1" placeholder="Descreva a atividade de forma clara e objetiva" /></label>
           <label className="text-sm">Data de elaboração<input name="data" type="date" defaultValue={apr.planned_on} className="input mt-1" /></label>
           <label className="text-sm">
             Área ou setor
@@ -143,6 +142,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               {(setores ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
+          <label className="text-sm col-span-full">Operação a realizar<textarea name="descricao" rows={2} required readOnly={geralTravado} defaultValue={apr.description ?? ""} className="input mt-1" placeholder="Descreva a atividade de forma clara e objetiva" /></label>
           <label className="text-sm">Localização técnica<input name="local" required readOnly={geralTravado} defaultValue={apr.location ?? ""} className="input mt-1" placeholder="Onde, na planta" /></label>
           <label className="text-sm">Posto de emergência<input name="posto_emergencia" required readOnly={geralTravado} defaultValue={b.geral?.posto_emergencia ?? ""} className="input mt-1" /></label>
           <label className="text-sm">Equipamento ou ativo (TAG)<input name="ativo" readOnly={geralTravado} defaultValue={apr.equipment_tag ?? ""} className="input mt-1" /></label>
@@ -157,7 +157,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           <label className="text-sm">Fim da vigência<input name="janela_fim" type="datetime-local" defaultValue={paraInput(apr.window_end)} className="input mt-1" /></label>
           <label className="text-sm">Atividades simultâneas<input name="simultaneas" defaultValue={apr.simultaneous_activities ?? ""} className="input mt-1" /></label>
           <label className="text-sm">Interfaces<input name="interfaces" defaultValue={apr.interfaces ?? ""} className="input mt-1" /></label>
-          <div className="sm:col-span-2">{rodape}</div>
+          <div className="col-span-full">{rodape}</div>
         </form>
       )}
 
@@ -166,12 +166,14 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           {hidden}
           <h2 className="font-semibold">Condições pessoais</h2>
           <p className="text-sm text-slate-600">Verifique se a equipe está em condições de executar a tarefa. Com qualquer resposta Não, a APR não chega à assinatura.</p>
+          <div className="grid gap-x-10 gap-y-3 lg:grid-cols-2">
           {LIMITACOES.map((l) => (
             <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-sm">
-              <span className="max-w-md">{l.pergunta}</span>
+              <span className="min-w-0 flex-1">{l.pergunta}</span>
               <SimNao nome={l.id} valor={b.limitacoes?.[l.id] as boolean | null | undefined} />
             </div>
           ))}
+          </div>
           <label className="block text-sm">Observações<textarea name="obs" rows={2} defaultValue={(b.limitacoes?.obs as string) ?? ""} className="input mt-1" /></label>
           {rodape}
         </form>
@@ -182,7 +184,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           {hidden}
           <h2 className="font-semibold">Meteorologia</h2>
           <p className="text-sm text-slate-600">Escolha a condição do tempo no local. Se não corresponder a nenhuma, use &ldquo;Outra condição&rdquo;.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {CLIMA.map((c) => (
               <label key={c.id} className={chip}>
                 <input type="radio" name="condicao" value={c.id} required defaultChecked={b.ambiente?.condicao === c.id} className="accent-emerald-700" />
@@ -235,7 +237,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
             <p className="text-xs text-slate-500">As opções são sugestões gerais: valide para a sua operação.</p>
             <div className="hidden space-y-4 group-has-[input[value=sim]:checked]:block">
               {atual.livre ? (
-                <div className="grid gap-3">
+                <div className="grid gap-3 lg:grid-cols-3">
                   <label className="text-sm">Qual é o perigo?<input name="descricao" defaultValue={respAtual?.descricao ?? ""} className="input mt-1" /></label>
                   <label className="text-sm">Qual é o risco?<input name="risco_texto" defaultValue={respAtual?.risco_texto ?? ""} className="input mt-1" /></label>
                   <label className="text-sm">Qual é a medida de controle?<input name="controle_texto" defaultValue={respAtual?.controle_texto ?? ""} className="input mt-1" /></label>
@@ -244,7 +246,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
                 <div className="grid gap-4 sm:grid-cols-2">
                   <fieldset>
                     <legend className="text-xs font-semibold uppercase text-slate-500">Riscos</legend>
-                    <div className="mt-1 space-y-1.5">
+                    <div className="mt-1 grid gap-1.5 xl:grid-cols-2">
                       {atual.riscos.map((r) => (
                         <label key={r.id} className={chip}>
                           <input type="checkbox" name="riscos" value={r.id} defaultChecked={respAtual?.riscos.includes(r.id)} className="accent-emerald-700" />
@@ -256,7 +258,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
                   </fieldset>
                   <fieldset>
                     <legend className="text-xs font-semibold uppercase text-slate-500">Controles</legend>
-                    <div className="mt-1 space-y-1.5">
+                    <div className="mt-1 grid gap-1.5 xl:grid-cols-2">
                       {atual.controles.map((r) => (
                         <label key={r.id} className={chip}>
                           <input type="checkbox" name="controles" value={r.id} defaultChecked={respAtual?.controles.includes(r.id)} className="accent-emerald-700" />
@@ -286,7 +288,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           {hidden}
           <h2 className="font-semibold">EPI: proteção específica</h2>
           <p className="text-sm text-slate-600">Marque o que a tarefa exige, além dos EPIs básicos da área. A aba não pode ficar sem resposta.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {EPIS_ESPECIFICOS.map((e) => (
               <label key={e.id} className={chip}>
                 <Pictograma id={e.id === "auricular" ? "auricular" : "epi"} tamanho="size-8" />
@@ -312,9 +314,9 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
             <span>É preciso bloquear alguma energia?</span>
             <SimNao nome="precisa" valor={b.energias?.precisa} />
           </div>
-          <div className="hidden space-y-4 group-has-[input[name=precisa][value=sim]:checked]:block">
+          <div className="hidden gap-x-10 gap-y-4 group-has-[input[name=precisa][value=sim]:checked]:grid lg:grid-cols-2">
             <label className="block text-sm">Qual energia ou equipamento será bloqueado?<input name="fonte" defaultValue={b.energias?.fonte ?? ""} className="input mt-1" /></label>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span>O bloqueio foi executado?</span>
               <SimNao nome="executado" valor={b.energias?.executado} obrigatorio={false} />
             </div>
@@ -324,11 +326,11 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               <SimNao nome="residual" valor={b.energias?.residual} obrigatorio={false} />
             </div>
             <label className="block text-sm">Se sim: qual é e como foi controlada<textarea name="residual_descricao" rows={2} defaultValue={b.energias?.residual_descricao ?? ""} className="input mt-1" /></label>
-            <div className="rounded-md bg-slate-50 p-3 text-sm">
+            <div className="rounded-md bg-slate-50 p-3 text-sm lg:col-span-2">
               <p className="font-medium">Foto de evidência do bloqueio</p>
               <p className="text-xs text-slate-600">Fotografe o cadeado e a etiqueta no ponto bloqueado. Até {FOTOS_BLOQUEIO_MAX} fotos.</p>
               {fotosBloqueio.length > 0 && (
-                <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                   {fotosBloqueio.map((f) => (
                     <li key={f.caminho} className="rounded-md border border-slate-200 bg-white p-1 text-xs">
                       {f.url ? (
@@ -352,7 +354,8 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
       )}
 
       {n === 7 && (
-        <div className="mt-5 space-y-3">
+        <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
+          <div className="space-y-3">
           <ResumoBlocos blocos={b} />
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
             <h2 className="font-semibold">Responsáveis e finalização</h2>
@@ -368,6 +371,8 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               <p className="mt-2 text-emerald-800">Todas as abas estão completas.</p>
             )}
           </div>
+          </div>
+          <div className="space-y-3">
           <Participantes
             alvo={{ apr: apr.id }}
             assinaturas={(assinaturas ?? []) as Assinante[]}
@@ -394,6 +399,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           {!travada && !temEmissorEResponsavel && pendenciasGerais.length === 0 && (
             <p className="text-xs text-slate-600">O botão libera quando o Emissor e o Responsável pela atividade tiverem assinado.</p>
           )}
+          </div>
         </div>
       )}
     </div>
@@ -427,7 +433,7 @@ export function ResumoBlocos({ blocos: b }: { blocos: Blocos }) {
         </p>
       )}
       {perigos.length > 0 && (
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {perigos.map(([p, v]) => (
             <li key={p.id} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3">
               <Pictograma id={p.icone} tamanho="size-9" />

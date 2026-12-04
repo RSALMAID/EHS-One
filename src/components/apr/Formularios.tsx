@@ -8,10 +8,10 @@ type Opcao = { id: string; label: string };
 export async function NovaApr({ setores, voltar, contratadas = [] }: { setores: Opcao[]; voltar: string; contratadas?: Opcao[] }) {
   const modelos = await modelosDaBiblioteca<ConteudoApr>("apr");
   return (
-    <form action={criarApr} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
+    <form action={criarApr} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <input type="hidden" name="voltar" value={voltar} />
       {modelos.length > 0 && (
-        <label className="sm:col-span-2">
+        <label className="col-span-full">
           Começar de um modelo da Biblioteca EHS One (opcional)
           <select name="modelo" className="input mt-1" defaultValue="">
             <option value="">Em branco</option>
@@ -70,11 +70,11 @@ export async function NovaApr({ setores, voltar, contratadas = [] }: { setores: 
           ))}
         </select>
       </label>
-      <label className="sm:col-span-2">
+      <label className="col-span-full">
         Descrição e limites da tarefa (opcional)
         <textarea name="descricao" rows={2} className="input mt-1" />
       </label>
-      <div className="sm:col-span-2">
+      <div className="col-span-full">
         <button className="btn">Criar APR e incluir as etapas</button>
       </div>
     </form>
@@ -91,7 +91,7 @@ export function NovaPt({
   voltar: string;
 }) {
   return (
-    <form action={criarPt} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
+    <form action={criarPt} className="grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <input type="hidden" name="voltar" value={voltar} />
       <label>
         Tipo de serviço
@@ -136,8 +136,8 @@ export function NovaPt({
         Fim
         <input name="fim" type="datetime-local" required className="input mt-1" />
       </label>
-      <p className="text-xs text-slate-500 sm:col-span-2">O checklist do tipo escolhido é criado automaticamente.</p>
-      <div className="sm:col-span-2">
+      <p className="text-xs text-slate-500 col-span-full">O checklist do tipo escolhido é criado automaticamente.</p>
+      <div className="col-span-full">
         <button className="btn">Solicitar PT</button>
       </div>
     </form>

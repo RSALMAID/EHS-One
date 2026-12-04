@@ -209,7 +209,7 @@ export default async function DossiePage({ params, searchParams }: Props) {
   const acoesAbertas = (acoes.data ?? []).filter((a) => !["concluida", "cancelada"].includes(a.status)).length;
 
   return (
-    <div className="max-w-4xl">
+    <div>
       <p className="text-sm">
         <Link href="/app/frentes" className="text-emerald-800 hover:underline">
           ← Frentes de serviço

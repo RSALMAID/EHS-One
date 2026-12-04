@@ -113,7 +113,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
         {numeroInspecao(i.number)} · {i.checklist_templates?.name}
         {i.equipment_tag ? ` · ${i.equipment_tag}` : ""}
       </h1>
-      <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-slate-600 sm:grid-cols-3">
+      <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-slate-600 sm:grid-cols-3 xl:grid-cols-4">
         <div><dt className="inline text-slate-400">Data e hora: </dt><dd className="inline">{dataBR(i.inspected_on)}{i.inspected_at ? ` ${i.inspected_at.slice(0, 5)}` : ""}</dd></div>
         <div><dt className="inline text-slate-400">Local: </dt><dd className="inline">{[i.sectors?.name, i.location].filter(Boolean).join(" · ") || "—"}</dd></div>
         <div><dt className="inline text-slate-400">Empresa: </dt><dd className="inline">{i.company_name ?? org.name}</dd></div>
@@ -247,7 +247,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
             Cada assinatura guarda nome, documento, data e hora, IP, aparelho e um código de verificação (hash). Depois da
             primeira assinatura, a inspeção não pode mais ser alterada.
           </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {assinaturas.map((a) => (
               <div key={a.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
                 <p className="text-xs font-medium text-slate-500">{a.role}</p>

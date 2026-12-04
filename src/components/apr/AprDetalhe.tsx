@@ -128,14 +128,14 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         {apr.location ? ` · ${apr.location}` : ""}
       </p>
       {apr.description && <p className="mt-2 text-sm">{apr.description}</p>}
-      <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-slate-600 sm:grid-cols-2">
+      <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-slate-600 sm:grid-cols-2 xl:grid-cols-3">
         <div><dt className="inline text-slate-400">Revisão vigente: </dt><dd className="inline">{apr.revision ? `R${apr.revision}` : "ainda não aprovada"}</dd></div>
         <div><dt className="inline text-slate-400">Janela prevista: </dt><dd className="inline">{apr.window_start ? `${dataHora(apr.window_start)} a ${dataHora(apr.window_end)}` : "não informada"}</dd></div>
         {apr.equipment_tag && <div><dt className="inline text-slate-400">Ativo: </dt><dd className="inline">{apr.equipment_tag}</dd></div>}
         {apr.contractors && <div><dt className="inline text-slate-400">Executante: </dt><dd className="inline">{apr.contractors.name}</dd></div>}
         {apr.simultaneous_activities && <div><dt className="inline text-slate-400">Atividades simultâneas: </dt><dd className="inline">{apr.simultaneous_activities}</dd></div>}
         {apr.interfaces && <div><dt className="inline text-slate-400">Interfaces: </dt><dd className="inline">{apr.interfaces}</dd></div>}
-        <div className="sm:col-span-2">
+        <div className="col-span-full">
           <dt className="inline text-slate-400">Matriz de risco: </dt>
           <dd className="inline">
             {apr.matrix_version === "padrao_5x5_nao_validada"
@@ -153,7 +153,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
       {editavel && (
         <details className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-sm print:hidden">
           <summary className="cursor-pointer font-medium text-emerald-800">Editar cabeçalho (janela, ativo, executante…)</summary>
-          <form action={salvarCabecalhoApr} className="mt-3 grid gap-3 sm:grid-cols-2">
+          <form action={salvarCabecalhoApr} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {hidden}
             <label className="sm:col-span-2">Tarefa<input name="titulo" required defaultValue={apr.title} className="input mt-1" /></label>
             <label>Data prevista<input name="data" type="date" defaultValue={apr.planned_on} className="input mt-1" /></label>
@@ -168,10 +168,10 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
                 {(contratadas ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
-            <label className="sm:col-span-2">Descrição e limites da tarefa<textarea name="descricao" rows={2} defaultValue={apr.description ?? ""} className="input mt-1" /></label>
+            <label className="col-span-full">Descrição e limites da tarefa<textarea name="descricao" rows={2} defaultValue={apr.description ?? ""} className="input mt-1" /></label>
             <label>Atividades simultâneas<input name="simultaneas" defaultValue={apr.simultaneous_activities ?? ""} className="input mt-1" /></label>
             <label>Interfaces<input name="interfaces" defaultValue={apr.interfaces ?? ""} className="input mt-1" /></label>
-            <div className="sm:col-span-2"><button className="btn">Salvar cabeçalho</button></div>
+            <div className="col-span-full"><button className="btn">Salvar cabeçalho</button></div>
           </form>
         </details>
       )}
