@@ -115,8 +115,14 @@ export type Blocos = {
     cadeado_etiqueta?: string;
     residual?: boolean | null;
     residual_descricao?: string;
+    fotos?: FotoBloqueio[];
   };
 };
+
+/** Foto de evidência do bloqueio: caminho no bucket "evidencias" (<empresa>/apr/<apr>/…). */
+export type FotoBloqueio = { caminho: string; nome: string };
+export const FOTOS_BLOQUEIO_MAX = 4;
+export const FOTO_BLOQUEIO_BYTES = 8 * 1024 * 1024;
 
 /** As sete abas, na ordem do assistente. */
 export const PASSOS = [
@@ -230,6 +236,7 @@ export function pendencias(c: Cabecalho, b: Blocos): Record<number, string[]> {
     if (!g.fonte?.trim()) r[6].push("Diga qual energia ou equipamento será bloqueado.");
     if (g.executado === undefined || g.executado === null) r[6].push("Responda se o bloqueio foi executado.");
     else if (!g.executado) r[6].push("Aviso: o bloqueio ainda não foi executado.");
+    else if (!g.fotos?.length) r[6].push("Aviso: anexe a foto do bloqueio executado (cadeado e etiqueta) como evidência.");
     if (g.residual === undefined || g.residual === null) r[6].push("Responda se existem energias remanescentes.");
     else if (g.residual && !g.residual_descricao?.trim()) r[6].push("Informe a energia remanescente e como foi controlada.");
   }
