@@ -508,3 +508,22 @@ export async function encerrarPt(formData: FormData) {
   ok(volta);
 }
 
+/** Nova versão da PT: PT nova ligada à anterior, checklist sem respostas e equipe sem assinaturas (0046). */
+export async function novaVersaoPt(formData: FormData) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/pt");
+  const id = String(formData.get("id"));
+  const inicio = deLocal(campo(formData, "inicio"));
+  const fim = deLocal(campo(formData, "fim"));
+  const { supabase } = await usuario();
+  const { data, error } = await supabase.rpc("new_permit_version", {
+    p_id: id,
+    p_reason: campo(formData, "motivo") ?? "",
+    p_from: inicio,
+    p_until: fim,
+  });
+  seErro(volta, error);
+  const destino = volta.replace(id, String(data));
+  revalidatePath(volta);
+  redirect(destino);
+}
