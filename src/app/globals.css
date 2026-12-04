@@ -170,3 +170,9 @@ body {
 .subtitulo {
   @apply mt-1 max-w-3xl text-sm text-slate-600;
 }
+
+/* Barra de carregamento ao trocar de tela (components/Carregando). */
+@keyframes carregando {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
