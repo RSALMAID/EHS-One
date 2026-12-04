@@ -19,6 +19,7 @@ import {
   Handshake,
   HardHat,
   HeartPulse,
+  KeyRound,
   LayoutDashboard,
   Leaf,
   ListChecks,
@@ -67,6 +68,7 @@ export const NAV: NavGroup[] = [
       { label: "Cargos e funções", href: "/app/cargos", phase: "MVP", icon: BriefcaseBusiness },
       { label: "Trabalhadores", href: "/app/trabalhadores", phase: "MVP", icon: Users },
       { label: "Terceiros", href: "/app/contratadas", phase: "MVP", module: "terceiros", icon: Handshake },
+      { label: "Permissões", href: "/app/permissoes", phase: "MVP", icon: KeyRound },
     ],
   },
   {

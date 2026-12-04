@@ -36,7 +36,7 @@ function SimNao({ nome, valor, obrigatorio = true }: { nome: string; valor: bool
 export async function AprMontar({ id, base, passo, perigo, erro }: { id: string; base: "/app" | "/meu"; passo?: string; perigo?: string; erro?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: apr }, { data: setores }, { data: contratadas }, { data: assinaturas }, { data: pessoas }, logo] = await Promise.all([
+  const [{ data: apr }, { data: setores }, { data: contratadas }, { data: assinaturas }, { data: pessoas }, logo, podeFin] = await Promise.all([
     supabase
       .from("aprs")
       .select("id, number, title, status, revision, planned_on, location, description, sector_id, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, blocos")
@@ -47,8 +47,11 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
     supabase.from("task_signatures").select("id, worker_id, role, signed_at").eq("apr_id", id).order("created_at"),
     supabase.rpc("worker_directory", { p_org: org.id }),
     urlLogo(supabase, org.id),
+    supabase.rpc("can_finalize_apr", { p_id: id }),
   ]);
   if (!apr) notFound();
+  // Sem o SQL 0047 a função não existe: o botão fica como antes e o banco decide.
+  const podeFinalizar = podeFin.error ? true : podeFin.data === true;
   const n = Math.min(Math.max(Number(passo) || 1, 1), 7);
   const b = (apr.blocos ?? {}) as Blocos;
   const falta = pendencias(apr, b);
@@ -397,12 +400,18 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               <form action={finalizarApr}>
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="base" value={base} />
-                <button className="btn min-w-40" disabled={pendenciasGerais.length > 0 || !temEmissorEResponsavel}>Finalizar APR</button>
+                <button className="btn min-w-40" disabled={pendenciasGerais.length > 0 || !temEmissorEResponsavel || !podeFinalizar}>Finalizar APR</button>
               </form>
             )}
           </div>
           {!travada && !temEmissorEResponsavel && pendenciasGerais.length === 0 && (
             <p className="text-xs text-slate-600">O botão libera quando o Emissor e o Responsável pela atividade tiverem assinado.</p>
+          )}
+          {!travada && temEmissorEResponsavel && !podeFinalizar && (
+            <p className="text-xs text-slate-600">
+              Quem finaliza: o Emissor ou o Responsável que assinaram, ou quem tem a permissão “Aprovar e finalizar APR”
+              (o administrador concede em Administração › Permissões).
+            </p>
           )}
           </div>
         </div>

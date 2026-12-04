@@ -24,6 +24,7 @@ export function voltaSegura(v: FormDataEntryValue | null, padrao: string) {
 const REGRAS: [string, string][] = [
   ["aprs_window_check", "O fim da vigência precisa ser depois do início. Confira as datas e as horas."],
   ["work_permits_check", "O fim da PT precisa ser depois do início."],
+  ["member_capabilities_ativa_idx", "Essa pessoa já tem essa permissão nesse lugar."],
 ];
 export function traduzErro(msg: string) {
   return REGRAS.find(([k]) => msg.includes(k))?.[1] ?? msg;
