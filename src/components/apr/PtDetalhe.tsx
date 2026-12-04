@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { encerrarPt, liberarPt, responderChecklist } from "@/app/app/apr/actions";
+import { encerrarPt, liberarPt, novaVersaoPt, responderChecklist } from "@/app/app/apr/actions";
 import { BotaoImprimir } from "@/components/BotaoImprimir";
 import { Erro } from "@/components/Erro";
 import { dataHora, numeroApr, numeroPt, podeAprovar, STATUS_PT, TIPOS_PT } from "@/lib/apr";
@@ -21,9 +21,17 @@ type Pt = {
   issued_at: string | null;
   closed_at: string | null;
   closing_notes: string | null;
+  version: number | null;
+  previous_id: string | null;
+  version_reason: string | null;
   sectors: { name: string } | null;
   aprs: { id: string; number: number; title: string } | null;
 };
+
+const paraInput = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T") : "";
+
+type Versao = { id: string; number: number; version: number | null; previous_id: string | null; status: string; issued_at: string | null };
 
 const RESPOSTAS = [
   ["sim", "Sim"],
@@ -49,7 +57,23 @@ export async function PtDetalhe({ id, base, erro }: { id: string; base: "/app" |
     supabase.rpc("worker_directory", { p_org: org.id }),
   ]);
   if (!data) notFound();
-  const pt = data as unknown as Pt;
+  // Colunas de versão (0046) lidas à parte: sem o SQL rodado, a tela abre igual e só não mostra versões.
+  const { data: ver } = await supabase.from("work_permits").select("version, previous_id, version_reason").eq("id", id).maybeSingle();
+  const pt = { ...(data as object), ...(ver ?? { version: 1, previous_id: null, version_reason: null }) } as unknown as Pt;
+  // Versões: as anteriores (subindo pela ligação) e a mais nova, se houver.
+  const anteriores: Versao[] = [];
+  let anterior = pt.previous_id;
+  while (anterior && anteriores.length < 20) {
+    const { data: v } = await supabase
+      .from("work_permits").select("id, number, version, previous_id, status, issued_at").eq("id", anterior).maybeSingle();
+    if (!v) break;
+    anteriores.push(v as Versao);
+    anterior = v.previous_id;
+  }
+  const { data: proxima } = ver
+    ? await supabase.from("work_permits").select("id, number, version").eq("previous_id", pt.id).maybeSingle()
+    : { data: null };
+  const versao = pt.version ?? 1;
   const tipo = TIPOS_PT[pt.kind];
   const voltar = `${base}/pt/${id}`;
   const equipe = podeAprovar(org.role);
@@ -73,7 +97,21 @@ export async function PtDetalhe({ id, base, erro }: { id: string; base: "/app" |
       <h1 className="mt-3 text-xl font-bold">
         {numeroPt(pt.number)} · {tipo?.nome}
         {tipo?.nr ? <span className="ml-2 text-sm font-normal text-slate-500">{tipo.nr}</span> : null}
+        {versao > 1 && <span className="ml-2 text-sm font-normal text-slate-500">versão {versao}</span>}
       </h1>
+      {proxima && (
+        <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Esta é uma versão antiga. Versão atual:{" "}
+          <Link href={`${base}/pt/${proxima.id}`} className="font-medium underline">
+            {numeroPt(proxima.number)} (versão {proxima.version})
+          </Link>
+        </p>
+      )}
+      {versao > 1 && pt.version_reason && (
+        <p className="mt-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          Versão {versao}: {pt.version_reason}. As assinaturas da versão anterior não valem aqui: todos assinam de novo.
+        </p>
+      )}
       <p className={`mt-2 inline-block rounded px-2 py-0.5 text-sm font-medium ${
         pt.status === "liberada" && !vencida ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"
       }`}>
@@ -158,6 +196,42 @@ export async function PtDetalhe({ id, base, erro }: { id: string; base: "/app" |
               <button name="cancelar" value="1" className="text-sm text-red-600 hover:underline">Cancelar PT</button>
             </form>
           )}
+        </section>
+      )}
+
+      {ver && !proxima && ["liberada", "encerrada"].includes(pt.status) && (equipe || pt.requested_by === user?.id) && (
+        <details id="nova-versao" className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm print:hidden">
+          <summary className="cursor-pointer font-medium text-emerald-800">Criar nova versão desta PT</summary>
+          <form action={novaVersaoPt} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {hidden}
+            <p className="col-span-full text-slate-600">
+              A nova versão é uma PT nova, ligada a esta. Ela começa solicitada, com o checklist sem respostas e a mesma equipe
+              <strong> sem assinaturas</strong>: todos assinam de novo e a equipe de segurança libera de novo. Esta versão fica
+              guardada com as assinaturas dela{pt.status === "liberada" ? " e é encerrada como substituída" : ""}.
+            </p>
+            <label className="sm:col-span-2">Motivo *<input name="motivo" required className="input mt-1" placeholder="Ex.: troca de turno, mudança de equipe" /></label>
+            <label>Início *<input name="inicio" type="datetime-local" required defaultValue={paraInput(pt.valid_from)} className="input mt-1" /></label>
+            <label>Fim *<input name="fim" type="datetime-local" required defaultValue={paraInput(pt.valid_until)} className="input mt-1" /></label>
+            <div className="col-span-full"><button className="btn">Criar nova versão</button></div>
+          </form>
+        </details>
+      )}
+
+      {anteriores.length > 0 && (
+        <section className="mt-6 text-sm">
+          <h2 className="font-semibold">Versões anteriores</h2>
+          <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
+            {anteriores.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                <Link href={`${base}/pt/${v.id}`} className="text-emerald-700 underline">
+                  {numeroPt(v.number)} · versão {v.version ?? 1}
+                </Link>
+                <span className="text-slate-500">
+                  {STATUS_PT[v.status]}{v.issued_at ? ` · liberada em ${dataHora(v.issued_at)}` : ""} · assinaturas guardadas nela
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>

@@ -26,7 +26,10 @@ export default async function PtsPage({ searchParams }: Props) {
     opcoesSetor(org.id),
     supabase.from("aprs").select("id, number, title").eq("organization_id", org.id).eq("status", "aprovada").order("number", { ascending: false }),
   ]);
-  const pts = (data ?? []) as unknown as {
+  // Versão (0046) à parte: sem o SQL rodado, a lista abre igual.
+  const { data: versoes } = await supabase.from("work_permits").select("id, version").eq("organization_id", org.id).gt("version", 1);
+  const versaoDe = new Map((versoes ?? []).map((v) => [v.id, v.version as number]));
+  const pts = (data ?? []).map((p) => ({ ...p, version: versaoDe.get(p.id) ?? 1 })) as unknown as {
     id: string;
     number: number;
     kind: string;
@@ -34,6 +37,7 @@ export default async function PtsPage({ searchParams }: Props) {
     description: string;
     valid_from: string;
     valid_until: string;
+    version: number | null;
     sectors: { name: string } | null;
   }[];
   const agora = new Date();
@@ -69,6 +73,7 @@ export default async function PtsPage({ searchParams }: Props) {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <Link href={`/app/pt/${p.id}`} className="font-medium text-emerald-800 underline">
                   {numeroPt(p.number)} · {TIPOS_PT[p.kind]?.nome}
+                  {(p.version ?? 1) > 1 && <span className="ml-1 text-xs font-normal text-slate-500">versão {p.version}</span>}
                 </Link>
                 <span className={`text-xs ${vencida ? "font-semibold text-red-700" : "text-slate-500"}`}>
                   {vencida ? "Prazo vencido: encerre a PT" : STATUS_PT[p.status]}
