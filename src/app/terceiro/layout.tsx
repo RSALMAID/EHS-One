@@ -7,7 +7,7 @@ export default async function TerceiroLayout({ children }: { children: React.Rea
   const org = await requireOrg();
   if (org.role !== "contratada") redirect(inicioDoPerfil(org.role));
   return (
-    <div className="mx-auto min-h-screen max-w-3xl pb-16">
+    <div className="mx-auto min-h-screen max-w-3xl pb-16 lg:max-w-6xl">
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
           <LogoSimbolo className="text-slate-700" />
