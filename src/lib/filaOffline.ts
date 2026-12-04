@@ -4,17 +4,20 @@
 const BANCO = "ehs-one";
 const LOJA = "relatos";
 const LOJA_CHECKLIST = "checklists";
+const LOJA_RECUSA = "recusas_risco";
 
 export type RelatoGuardado = { id?: number; criado: string; campos: [string, string | Blob, string?][] };
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((ok, falha) => {
-    const req = indexedDB.open(BANCO, 2);
+    const req = indexedDB.open(BANCO, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(LOJA)) db.createObjectStore(LOJA, { keyPath: "id", autoIncrement: true });
       // Versão 2: checklists, guardados pelo id gerado no aparelho (o mesmo que vai ao banco).
       if (!db.objectStoreNames.contains(LOJA_CHECKLIST)) db.createObjectStore(LOJA_CHECKLIST, { keyPath: "id" });
+      // Versão 3: recusas de atividade (0037), também pelo id gerado no aparelho.
+      if (!db.objectStoreNames.contains(LOJA_RECUSA)) db.createObjectStore(LOJA_RECUSA, { keyPath: "id" });
     };
     req.onsuccess = () => ok(req.result);
     req.onerror = () => falha(req.error);
@@ -103,6 +106,31 @@ export function checklistParaFormData(c: ChecklistGuardado) {
   const f = new FormData();
   f.append("payload", JSON.stringify(c.payload));
   for (const [item, foto, nome] of c.fotos) f.append(`f_${item}`, new File([foto], nome, { type: foto.type }));
+  return f;
+}
+
+/* ---------- Recusas de atividade (0037) ---------- */
+
+export type RecusaGuardada = {
+  id: string; // gerado no aparelho; reenviar com o mesmo id não duplica
+  criado: string;
+  estado: "pendente" | "revisao";
+  erro?: string;
+  payload: Record<string, string>;
+  fotos: [Blob, string][];
+};
+
+export async function guardarRecusa(r: RecusaGuardada) {
+  await loja("readwrite", (s) => s.put(r), LOJA_RECUSA);
+  avisar();
+}
+export const recusasGuardadas = () => loja<RecusaGuardada[]>("readonly", (s) => s.getAll(), LOJA_RECUSA);
+export const apagarRecusa = (id: string) => loja("readwrite", (s) => s.delete(id), LOJA_RECUSA).then(avisar);
+
+export function recusaParaFormData(r: RecusaGuardada) {
+  const f = new FormData();
+  f.append("payload", JSON.stringify(r.payload));
+  r.fotos.forEach(([foto, nome], i) => f.append(`f_${i}`, new File([foto], nome, { type: foto.type })));
   return f;
 }
 

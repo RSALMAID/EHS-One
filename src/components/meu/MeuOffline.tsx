@@ -14,6 +14,7 @@ import {
   relatosGuardados,
 } from "@/lib/filaOffline";
 import { sincronizarChecklists } from "./sincronizarChecklists";
+import { sincronizarRecusas } from "./sincronizarRecusas";
 
 /** Registra o modo sem internet do Meu EHS, mostra o aviso e envia relatos e checklists guardados. */
 export function MeuOffline() {
@@ -54,6 +55,8 @@ export function MeuOffline() {
           setEnviados((v) => v + n);
           router.refresh();
         }
+        const rec = await sincronizarRecusas();
+        if (rec.some((r) => r.estado === "recebido")) router.refresh();
         const chk = await sincronizarChecklists();
         const ok = chk.filter((r) => r.estado === "recebido").length;
         if (ok) {

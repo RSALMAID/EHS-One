@@ -80,6 +80,11 @@ export default async function MeuInicio() {
         </Link>
       )}
 
+      <Link href="/meu/recusa" className="block rounded-lg border-2 border-red-300 bg-red-50 p-4">
+        <p className="font-semibold text-red-900">Recusar atividade por risco</p>
+        <p className="text-sm text-red-800">Registre quando não for executar ou continuar por causa de um risco</p>
+      </Link>
+
       <Link href="/meu/relatar" className="block rounded-lg bg-emerald-700 p-4 text-white">
         <p className="font-semibold">Relatar desvio ou quase acidente</p>
         <p className="text-sm text-emerald-50">Leva menos de um minuto, com foto</p>
