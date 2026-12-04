@@ -6,7 +6,7 @@ import { nomeArquivo } from "@/lib/acoes";
 import { campo, seErro, voltaSegura } from "@/lib/form";
 import { headers } from "next/headers";
 import { type ConteudoChecklist, MODELOS_EXEMPLO } from "@/lib/inspecao";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 const PATH = "/app/inspecoes";
@@ -161,9 +161,7 @@ export async function iniciarInspecao(formData: FormData) {
   const modelo = campo(formData, "modelo");
   if (!modelo) redirect(`${base}?erro=${encodeURIComponent("Escolha um modelo de checklist.")}`);
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const { data: itens, error: e1 } = await supabase
     .from("checklist_items")
     .select("id, position, question")

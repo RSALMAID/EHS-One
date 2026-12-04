@@ -6,7 +6,7 @@ import { Erro } from "@/components/Erro";
 import { numeroApr, STATUS_APR } from "@/lib/apr";
 import { consultarAprs, lerFiltros } from "@/lib/aprConsulta";
 import { dataBR } from "@/lib/datas";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,9 +24,7 @@ export default async function AprsPage({ searchParams }: Props) {
   const f = lerFiltros(sp);
   const org = await requireOrg();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const [aprs, setores, { data: contratadas }] = await Promise.all([
     consultarAprs(supabase, org.id, user?.id ?? "", org.workerId, f),
     opcoesSetor(org.id),

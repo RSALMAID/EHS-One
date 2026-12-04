@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { campo, seErro } from "@/lib/form";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 const PATH = "/app/pgr";
@@ -111,9 +111,7 @@ export async function validarRisco(formData: FormData) {
   await requireOrg();
   const path = `${PATH}/atividade/${String(formData.get("atividade"))}`;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const { error } = await supabase
     .from("risks")
     .update({ validated_by: user?.id ?? null, validated_at: new Date().toISOString() })

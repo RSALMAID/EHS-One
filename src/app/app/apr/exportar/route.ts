@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
 import { STATUS_APR } from "@/lib/apr";
 import { consultarAprs, csvDeAprs, lerFiltros } from "@/lib/aprConsulta";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 /** Exporta a consulta de APRs (mesmos filtros da tela) em CSV, que o Excel abre. */
 export async function GET(req: Request) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   if (!user) return new NextResponse("Entre no sistema.", { status: 401 });
   const params = Object.fromEntries(new URL(req.url).searchParams) as Record<string, string>;
   const linhas = await consultarAprs(supabase, org.id, user.id, org.workerId, lerFiltros(params));

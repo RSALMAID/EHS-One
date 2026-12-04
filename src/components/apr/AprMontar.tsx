@@ -36,7 +36,7 @@ function SimNao({ nome, valor, obrigatorio = true }: { nome: string; valor: bool
 export async function AprMontar({ id, base, passo, perigo, erro }: { id: string; base: "/app" | "/meu"; passo?: string; perigo?: string; erro?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: apr }, { data: setores }, { data: contratadas }, { data: assinaturas }, { data: pessoas }] = await Promise.all([
+  const [{ data: apr }, { data: setores }, { data: contratadas }, { data: assinaturas }, { data: pessoas }, logo] = await Promise.all([
     supabase
       .from("aprs")
       .select("id, number, title, status, revision, planned_on, location, description, sector_id, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, blocos")
@@ -46,9 +46,9 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
     supabase.from("contractors").select("id, name").eq("organization_id", org.id).eq("active", true).order("name"),
     supabase.from("task_signatures").select("id, worker_id, role, signed_at").eq("apr_id", id).order("created_at"),
     supabase.rpc("worker_directory", { p_org: org.id }),
+    urlLogo(supabase, org.id),
   ]);
   if (!apr) notFound();
-  const logo = await urlLogo(supabase, org.id);
   const n = Math.min(Math.max(Number(passo) || 1, 1), 7);
   const b = (apr.blocos ?? {}) as Blocos;
   const falta = pendencias(apr, b);

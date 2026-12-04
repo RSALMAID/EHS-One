@@ -2,13 +2,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { LogoSimbolo } from "@/components/Logo";
+import { usuarioLogado } from "@/lib/org";
 
 /** Área da equipe EHS One: só para administradores da plataforma. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   if (!user) redirect("/entrar");
   const { data: admin } = await supabase.rpc("is_platform_admin");
   if (!admin) notFound();

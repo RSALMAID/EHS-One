@@ -50,14 +50,24 @@ export function inicioDoPerfil(role: Role) {
 }
 
 /**
+ * Usuário logado, conferido no servidor de login do Supabase uma vez por requisição
+ * (antes cada layout, página e ação perguntava de novo).
+ */
+export const usuarioLogado = cache(async () => {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+});
+
+/**
  * Empresa ativa do usuário logado. No MVP é a primeira em que ele é membro;
  * o perfil Consultor (V2) ganhará a troca de empresa na barra superior.
  */
 export const requireOrg = cache(async (): Promise<CurrentOrg> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   if (!user) redirect("/entrar");
 
   const buscar = () =>
@@ -68,11 +78,15 @@ export const requireOrg = cache(async (): Promise<CurrentOrg> => {
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
-  let { data, error } = await buscar();
+  // A ficha de trabalhador é buscada junto, em paralelo, para não somar mais uma ida ao banco.
+  const buscarFichas = () => supabase.from("workers").select("id, organization_id").eq("user_id", user.id);
+  const [primeira, fichas] = await Promise.all([buscar(), buscarFichas()]);
+  let { data, error } = primeira;
+  let minhasFichas = fichas.data;
   if (!error && !data) {
     // Primeiro acesso de quem foi convidado: aceita o convite e tenta de novo.
     const { data: aceitos } = await supabase.rpc("accept_invitations");
-    if (aceitos) ({ data, error } = await buscar());
+    if (aceitos) [{ data, error }, { data: minhasFichas }] = await Promise.all([buscar(), buscarFichas()]);
   }
 
   const org = data?.organizations as unknown as
@@ -92,13 +106,7 @@ export const requireOrg = cache(async (): Promise<CurrentOrg> => {
   }
   if (!data || !org) redirect("/onboarding");
 
-  const { data: ficha } = await supabase
-    .from("workers")
-    .select("id")
-    .eq("organization_id", org.id)
-    .eq("user_id", user.id)
-    .limit(1)
-    .maybeSingle();
+  const ficha = (minhasFichas ?? []).find((f) => f.organization_id === org.id);
 
   return {
     id: org.id,

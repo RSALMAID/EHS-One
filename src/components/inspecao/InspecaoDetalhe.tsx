@@ -7,7 +7,7 @@ import { numeroEvento } from "@/lib/eventos";
 import { numeroInspecao, RESPOSTAS, type ResultadoInspecao } from "@/lib/inspecao";
 import { QuadroAssinatura } from "@/components/QuadroAssinatura";
 import { dataHora } from "@/lib/apr";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { assinarInspecao, excluirInspecao, reabrirInspecao, salvarRespostas } from "@/app/app/inspecoes/actions";
 import { podeAprovar } from "@/lib/apr";
@@ -62,9 +62,7 @@ type Resposta = {
 export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base: "/app" | "/meu"; erro?: string; ok?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const [{ data: insp }, { data: resp }, { data: ass }, { data: res }] = await Promise.all([
     supabase
       .from("inspections")

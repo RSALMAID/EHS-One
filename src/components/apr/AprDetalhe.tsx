@@ -15,7 +15,7 @@ import { dataBR } from "@/lib/datas";
 import { dataHora, numeroApr, numeroPt, PERGUNTAS_REVISAO, podeAprovar, STATUS_APR, STATUS_PT, TIPOS_PT, VALIDACAO_ETAPA } from "@/lib/apr";
 import { CamposEtapa } from "./CamposEtapa";
 import { CompararRevisoes, type Retrato } from "./CompararRevisoes";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { NivelBadge, PROBABILIDADE, SEVERIDADE } from "@/lib/risco";
 import { createClient } from "@/lib/supabase/server";
 import { ResumoBlocos } from "./AprMontar";
@@ -75,9 +75,7 @@ const paraInput = (iso: string | null) =>
 export async function AprDetalhe({ id, base, erro, comparar }: { id: string; base: "/app" | "/meu"; erro?: string; comparar?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const [{ data }, { data: etapas }, { data: assinaturas }, { data: pessoas }, { data: pts }, { data: revs }, { data: contratadas }] = await Promise.all([
     supabase
       .from("aprs")

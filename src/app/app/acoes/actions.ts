@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { nomeArquivo } from "@/lib/acoes";
 import { campo, seErro } from "@/lib/form";
-import { requireOrg } from "@/lib/org";
+import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 const PATH = "/app/acoes";
@@ -97,9 +97,7 @@ export async function avaliarEficacia(formData: FormData) {
   await requireOrg();
   const volta = String(formData.get("voltar") || PATH);
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await usuarioLogado();
   const { error } = await supabase
     .from("actions")
     .update({
