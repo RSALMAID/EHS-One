@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { checklistPadrao, deLocal, TIPOS_PT } from "@/lib/apr";
+import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr";
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
 import { campo, seErro, voltaSegura } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
@@ -34,6 +34,41 @@ async function usuario() {
 
 /* ---------------- APR ---------------- */
 
+/** Campos do cabeçalho que vêm do formulário (criar e editar). */
+function cabecalhoApr(formData: FormData) {
+  return {
+    sector_id: campo(formData, "setor"),
+    location: campo(formData, "local"),
+    description: campo(formData, "descricao"),
+    equipment_tag: campo(formData, "ativo"),
+    contractor_id: campo(formData, "executante"),
+    window_start: deLocal(campo(formData, "janela_inicio")),
+    window_end: deLocal(campo(formData, "janela_fim")),
+    simultaneous_activities: campo(formData, "simultaneas"),
+    interfaces: campo(formData, "interfaces"),
+  };
+}
+
+/** Campos de uma etapa (adicionar e editar). */
+function dadosEtapa(formData: FormData) {
+  return {
+    step: campo(formData, "etapa"),
+    hazard: campo(formData, "perigo"),
+    harm: campo(formData, "dano"),
+    exposed: campo(formData, "expostos"),
+    controls: campo(formData, "controles"),
+    additional_controls: campo(formData, "adicionais"),
+    implement_owner_id: campo(formData, "implementa"),
+    verify_owner_id: campo(formData, "verifica"),
+    evidence_before_start: campo(formData, "evidencia"),
+    severity: nota(formData, "severidade"),
+    probability: nota(formData, "probabilidade"),
+    residual_severity: nota(formData, "severidade_residual"),
+    residual_probability: nota(formData, "probabilidade_residual"),
+    stop_condition: campo(formData, "parada"),
+  };
+}
+
 export async function criarApr(formData: FormData) {
   const org = await requireOrg();
   const base = voltaSegura(formData.get("voltar"), "/app/apr");
@@ -47,10 +82,9 @@ export async function criarApr(formData: FormData) {
     .insert({
       organization_id: org.id,
       title: titulo,
-      sector_id: campo(formData, "setor"),
-      location: campo(formData, "local"),
+      ...cabecalhoApr(formData),
       planned_on: campo(formData, "data") ?? undefined,
-      description: campo(formData, "descricao"),
+      front_id: campo(formData, "frente"),
       created_by: user.id,
     })
     .select("id")
@@ -84,29 +118,55 @@ export async function criarApr(formData: FormData) {
 export async function adicionarEtapa(formData: FormData) {
   const org = await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/apr");
-  const s = nota(formData, "severidade");
-  const p = nota(formData, "probabilidade");
-  const etapa = campo(formData, "etapa");
-  const perigo = campo(formData, "perigo");
-  const controles = campo(formData, "controles");
-  if (!etapa || !perigo || !controles || !s || !p) {
+  const d = dadosEtapa(formData);
+  if (!d.step || !d.hazard || !d.controls || !d.severity || !d.probability) {
     erro(volta, "Preencha a etapa, o perigo, a severidade, a probabilidade e as medidas de controle.");
   }
   const { supabase } = await usuario();
   const aprId = String(formData.get("apr"));
-  const { count } = await supabase.from("apr_steps").select("id", { count: "exact", head: true }).eq("apr_id", aprId);
-  const { error } = await supabase.from("apr_steps").insert({
-    organization_id: org.id,
-    apr_id: aprId,
-    position: (count ?? 0) + 1,
-    step: etapa,
-    hazard: perigo,
-    harm: campo(formData, "dano"),
-    severity: s,
-    probability: p,
-    controls: controles,
-  });
+  const { data: ultima } = await supabase
+    .from("apr_steps")
+    .select("position")
+    .eq("apr_id", aprId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error } = await supabase
+    .from("apr_steps")
+    .insert({ organization_id: org.id, apr_id: aprId, position: (ultima?.position ?? 0) + 1, ...d });
   seErro(volta, error);
+  ok(volta);
+}
+
+/** Edita uma etapa. Etapa editada volta a "pendente" (o banco marca) até a próxima aprovação. */
+export async function editarEtapa(formData: FormData) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/apr");
+  const d = dadosEtapa(formData);
+  if (!d.step || !d.hazard || !d.controls || !d.severity || !d.probability) {
+    erro(volta, "Preencha a etapa, o perigo, a severidade, a probabilidade e as medidas de controle.");
+  }
+  const { supabase } = await usuario();
+  const { data, error } = await supabase.from("apr_steps").update(d).eq("id", String(formData.get("id"))).select("id");
+  seErro(volta, error);
+  if (!data?.length) erro(volta, "Sem permissão para alterar esta etapa.");
+  ok(volta);
+}
+
+/** Cabeçalho: janela, ativo, executante, atividades simultâneas e interfaces. */
+export async function salvarCabecalhoApr(formData: FormData) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/apr");
+  const titulo = campo(formData, "titulo");
+  if (!titulo) erro(volta, "Diga qual é a tarefa.");
+  const { supabase } = await usuario();
+  const { data, error } = await supabase
+    .from("aprs")
+    .update({ title: titulo, planned_on: campo(formData, "data") ?? undefined, ...cabecalhoApr(formData) })
+    .eq("id", String(formData.get("id")))
+    .select("id");
+  seErro(volta, error);
+  if (!data?.length) erro(volta, "Sem permissão para alterar esta APR.");
   ok(volta);
 }
 
@@ -137,27 +197,40 @@ export async function enviarApr(formData: FormData) {
   ok(volta);
 }
 
-/** Equipe: aprova ou devolve para ajuste. */
+/** Aprova ou devolve. O banco confere quem pode, o que falta e grava a revisão congelada. */
 export async function revisarApr(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/apr");
+  const id = String(formData.get("id"));
   const aprovar = formData.get("decisao") === "aprovar";
   const notas = campo(formData, "notas");
-  if (!aprovar && !notas) erro(volta, "Explique o que precisa ser ajustado.");
-  const { supabase, user } = await usuario();
-  const { data, error } = await supabase
-    .from("aprs")
-    .update({
-      status: aprovar ? "aprovada" : "reprovada",
-      reviewed_by: user.id,
-      reviewed_at: new Date().toISOString(),
-      review_notes: notas,
-    })
-    .eq("id", String(formData.get("id")))
-    .eq("status", "aguardando_aprovacao")
-    .select("id");
+  const { supabase } = await usuario();
+  const { error } = aprovar
+    ? await supabase.rpc("approve_apr", { p_id: id, p_notes: notas })
+    : await supabase.rpc("return_apr", { p_id: id, p_notes: notas ?? "" });
   seErro(volta, error);
-  if (!data?.length) erro(volta, "Só a equipe de segurança aprova APR aguardando aprovação.");
+  ok(volta);
+}
+
+
+/** Nova revisão de uma APR aprovada: quatro perguntas, motivo e etapas afetadas. */
+export async function novaRevisaoApr(formData: FormData) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/apr");
+  const respostas: Record<string, { resposta: boolean; justificativa: string | null }> = {};
+  for (const [k] of PERGUNTAS_REVISAO) {
+    const r = formData.get(`q_${k}`);
+    if (r !== "sim" && r !== "nao") erro(volta, "Responda as quatro perguntas da revisão.");
+    respostas[k] = { resposta: r === "sim", justificativa: campo(formData, `j_${k}`) };
+  }
+  const { supabase } = await usuario();
+  const { error } = await supabase.rpc("start_apr_revision", {
+    p_id: String(formData.get("id")),
+    p_reason: campo(formData, "motivo") ?? "",
+    p_answers: respostas,
+    p_affected: formData.getAll("afetada").map(String),
+  });
+  seErro(volta, error);
   ok(volta);
 }
 
