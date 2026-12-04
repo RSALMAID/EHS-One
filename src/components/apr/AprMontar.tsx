@@ -4,6 +4,7 @@ import { finalizarApr, salvarPassoApr, salvarPerigoApr } from "@/app/app/apr/act
 import { Erro } from "@/components/Erro";
 import {
   CLIMA, EPIS_ESPECIFICOS, LIMITACOES, PASSOS, PERIGOS, pendencias, rotuloDe, type Blocos,
+  FOTOS_BLOQUEIO_MAX,
 } from "@/lib/aprBlocos";
 import { numeroApr, podeAprovar } from "@/lib/apr";
 import { urlLogo } from "@/lib/logo";
@@ -50,6 +51,9 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
   const n = Math.min(Math.max(Number(passo) || 1, 1), 7);
   const b = (apr.blocos ?? {}) as Blocos;
   const falta = pendencias(apr, b);
+  const fotosBrutas = b.energias?.fotos ?? [];
+  const assinadas = fotosBrutas.length ? (await supabase.storage.from("evidencias").createSignedUrls(fotosBrutas.map((f) => f.caminho), 3600)).data : null;
+  const fotosBloqueio = fotosBrutas.map((f) => ({ ...f, url: assinadas?.find((a) => a.path === f.caminho)?.signedUrl ?? null }));
   const pendenciasGerais = ([1, 2, 3, 4, 5, 6] as const).flatMap((k) =>
     falta[k].filter((m) => !m.startsWith("Aviso:") || k === 2 || k === 6).map((m) => `${PASSOS[k - 1].nome}: ${m.replace("Aviso: ", "")}`),
   );
@@ -319,7 +323,28 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               <SimNao nome="residual" valor={b.energias?.residual} obrigatorio={false} />
             </div>
             <label className="block text-sm">Se sim: qual é e como foi controlada<textarea name="residual_descricao" rows={2} defaultValue={b.energias?.residual_descricao ?? ""} className="input mt-1" /></label>
-            <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">Foto de evidência do bloqueio: chega no próximo passo do plano.</p>
+            <div className="rounded-md bg-slate-50 p-3 text-sm">
+              <p className="font-medium">Foto de evidência do bloqueio</p>
+              <p className="text-xs text-slate-600">Fotografe o cadeado e a etiqueta no ponto bloqueado. Até {FOTOS_BLOQUEIO_MAX} fotos.</p>
+              {fotosBloqueio.length > 0 && (
+                <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {fotosBloqueio.map((f) => (
+                    <li key={f.caminho} className="rounded-md border border-slate-200 bg-white p-1 text-xs">
+                      {f.url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={f.url} alt={f.nome} className="h-24 w-full rounded object-cover" />
+                      ) : (
+                        <span className="block h-24">{f.nome}</span>
+                      )}
+                      <label className="mt-1 flex items-center gap-1">
+                        <input type="checkbox" name="remover_foto" value={f.caminho} /> Tirar
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <input type="file" name="fotos" accept="image/*" capture="environment" multiple className="mt-2 block w-full text-xs" />
+            </div>
           </div>
           {rodape}
         </form>
@@ -431,7 +456,7 @@ export function ResumoBlocos({ blocos: b }: { blocos: Blocos }) {
         <p>
           <span className="text-slate-500">Bloqueios:</span>{" "}
           {b.energias.precisa
-            ? `${b.energias.fonte ?? ""} · bloqueio ${b.energias.executado ? "executado" : "NÃO executado"}${b.energias.cadeado_etiqueta ? ` · cadeado/etiqueta ${b.energias.cadeado_etiqueta}` : ""} · energia remanescente: ${b.energias.residual ? b.energias.residual_descricao || "sim" : "não"}`
+            ? `${b.energias.fonte ?? ""} · bloqueio ${b.energias.executado ? "executado" : "NÃO executado"}${b.energias.cadeado_etiqueta ? ` · cadeado/etiqueta ${b.energias.cadeado_etiqueta}` : ""} · energia remanescente: ${b.energias.residual ? b.energias.residual_descricao || "sim" : "não"}${b.energias.fotos?.length ? ` · ${b.energias.fotos.length} foto(s) de evidência` : ""}`
             : "nenhuma energia a bloquear"}
         </p>
       )}

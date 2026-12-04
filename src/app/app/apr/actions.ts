@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr";
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
-import { type Blocos, bloqueantes, lerBloco, lerPerigo, pendencias, PERIGOS } from "@/lib/aprBlocos";
+import { type Blocos, type FotoBloqueio, FOTO_BLOQUEIO_BYTES, FOTOS_BLOQUEIO_MAX, bloqueantes, lerBloco, lerPerigo, pendencias, PERIGOS } from "@/lib/aprBlocos";
 import { campo, seErro, voltaSegura } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -173,7 +173,7 @@ export async function salvarCabecalhoApr(formData: FormData) {
 
 /** Um passo do assistente da APR: grava o cabeçalho e o bloco "geral" (passo 1) ou um bloco (passos 2, 3, 5 e 6) e vai ao próximo. */
 export async function salvarPassoApr(formData: FormData) {
-  await requireOrg();
+  const org = await requireOrg();
   const base = formData.get("base") === "/meu" ? "/meu" : "/app";
   const id = String(formData.get("id"));
   const passo = Number(formData.get("passo"));
@@ -185,6 +185,25 @@ export async function salvarPassoApr(formData: FormData) {
   seErro(volta, e0);
   if (!atual) return erroPasso(volta, passo, "Sem permissão para alterar esta APR.");
   const blocos = { ...(atual.blocos as Blocos), [bloco[0]]: bloco[1] } as Blocos;
+  if (passo === 6 && blocos.energias) {
+    // Fotos do bloqueio: mantém as já anexadas (menos as marcadas para tirar) e sobe as novas.
+    const tirar = new Set(formData.getAll("remover_foto").map(String));
+    const fotos: FotoBloqueio[] = ((atual.blocos as Blocos).energias?.fotos ?? []).filter((f) => !tirar.has(f.caminho));
+    if (blocos.energias.precisa) {
+      for (const [i, arq] of formData.getAll("fotos").entries()) {
+        if (!(arq instanceof File) || arq.size === 0) continue;
+        if (fotos.length >= FOTOS_BLOQUEIO_MAX) return erroPasso(volta, passo, `No máximo ${FOTOS_BLOQUEIO_MAX} fotos do bloqueio.`);
+        if (!arq.type.startsWith("image/")) return erroPasso(volta, passo, "A evidência do bloqueio deve ser uma foto (imagem).");
+        if (arq.size > FOTO_BLOQUEIO_BYTES) return erroPasso(volta, passo, "Foto grande demais (máximo 8 MB).");
+        const ext = (arq.name.split(".").pop() ?? "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "jpg";
+        const caminho = `${org.id}/apr/${id}/bloqueio-${Date.now()}-${i}.${ext}`;
+        const { error: e1 } = await supabase.storage.from("evidencias").upload(caminho, arq, { contentType: arq.type });
+        if (e1) return erroPasso(volta, passo, `A foto não subiu: ${e1.message}`);
+        fotos.push({ caminho, nome: arq.name.slice(0, 120) });
+      }
+    }
+    blocos.energias.fotos = blocos.energias.precisa ? fotos : [];
+  }
   let mudanca: Record<string, unknown> = { blocos };
   let cab = atual;
   if (passo === 1) {
