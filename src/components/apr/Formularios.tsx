@@ -50,11 +50,11 @@ export async function NovaApr({ setores, voltar, contratadas = [] }: { setores: 
         <input name="local" className="input mt-1" />
       </label>
       <label>
-        Janela prevista: início (obrigatória para aprovar)
+        Início da vigência
         <input name="janela_inicio" type="datetime-local" className="input mt-1" />
       </label>
       <label>
-        Janela prevista: fim
+        Fim da vigência
         <input name="janela_fim" type="datetime-local" className="input mt-1" />
       </label>
       <label>
