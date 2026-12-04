@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { salvarPassoApr } from "@/app/app/apr/actions";
+import { salvarPassoApr, salvarPerigoApr } from "@/app/app/apr/actions";
 import { Erro } from "@/components/Erro";
 import {
-  CLIMA, ENERGIAS, EPIS_ESPECIFICOS, LIMITACOES, PASSOS, PERIGOS, rotuloDe, type Blocos,
+  CLIMA, EPIS_ESPECIFICOS, LIMITACOES, PASSOS, PERIGOS, pendencias, rotuloDe, type Blocos,
 } from "@/lib/aprBlocos";
 import { numeroApr } from "@/lib/apr";
 import { urlLogo } from "@/lib/logo";
@@ -16,13 +16,13 @@ const paraInput = (iso: string | null) =>
 
 const chip = "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50";
 
-function SimNao({ nome, valor }: { nome: string; valor: boolean | null | undefined }) {
+function SimNao({ nome, valor, obrigatorio = true }: { nome: string; valor: boolean | null | undefined; obrigatorio?: boolean }) {
   const v = valor === true ? "sim" : valor === false ? "nao" : "";
   return (
     <div className="flex gap-2">
       {[["sim", "Sim"], ["nao", "Não"]].map(([k, r]) => (
-        <label key={k} className={`${chip} min-w-20 justify-center`}>
-          <input type="radio" name={nome} value={k} defaultChecked={v === k} className="sr-only" />
+        <label key={k} className={`${chip} min-w-20 justify-center font-medium`}>
+          <input type="radio" name={nome} value={k} defaultChecked={v === k} required={obrigatorio} className="sr-only" />
           {r}
         </label>
       ))}
@@ -30,7 +30,7 @@ function SimNao({ nome, valor }: { nome: string; valor: boolean | null | undefin
   );
 }
 
-export async function AprMontar({ id, base, passo, erro }: { id: string; base: "/app" | "/meu"; passo?: string; erro?: string }) {
+export async function AprMontar({ id, base, passo, perigo, erro }: { id: string; base: "/app" | "/meu"; passo?: string; perigo?: string; erro?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
   const [{ data: apr }, { data: setores }, { data: contratadas }] = await Promise.all([
@@ -46,6 +46,7 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
   const logo = await urlLogo(supabase, org.id);
   const n = Math.min(Math.max(Number(passo) || 1, 1), 7);
   const b = (apr.blocos ?? {}) as Blocos;
+  const falta = pendencias(apr, b);
   const voltar = `${base}/apr/${id}`;
   const travada = ["aprovada", "encerrada"].includes(apr.status);
   const hidden = (
@@ -61,6 +62,11 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
       <button className="btn min-w-40">Salvar e seguir →</button>
     </div>
   );
+  const card = "mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
+  const respondidos = PERIGOS.filter((p) => b.perigos?.[p.id]).length;
+  const atual = PERIGOS.find((p) => p.id === perigo) ?? PERIGOS.find((p) => !b.perigos?.[p.id]) ?? PERIGOS[0];
+  const posAtual = PERIGOS.findIndex((p) => p.id === atual.id);
+  const respAtual = b.perigos?.[atual.id];
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -74,19 +80,22 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
       <h1 className="mt-3 text-xl font-bold">Montar a {numeroApr(apr.number)}</h1>
       <p className="text-sm text-slate-600">{apr.title}</p>
 
-      <nav aria-label="Passos" className="mt-4 flex gap-1 overflow-x-auto pb-1">
-        {PASSOS.map((p) => (
-          <Link
-            key={p.n}
-            href={`${voltar}/montar?passo=${p.n}`}
-            aria-current={p.n === n ? "step" : undefined}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
-              p.n === n ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"
-            }`}
-          >
-            <span className="font-bold">{p.n}</span> {p.nome}
-          </Link>
-        ))}
+      <nav aria-label="Abas da APR" className="mt-4 flex gap-1 overflow-x-auto pb-1">
+        {PASSOS.map((p) => {
+          const completa = falta[p.n].length === 0 && p.n < 7;
+          return (
+            <Link
+              key={p.n}
+              href={`${voltar}/montar?passo=${p.n}`}
+              aria-current={p.n === n ? "step" : undefined}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
+                p.n === n ? "bg-emerald-700 text-white" : completa ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              <span className="font-bold">{completa && p.n !== n ? "✓" : p.n}</span> {p.nome}
+            </Link>
+          );
+        })}
       </nav>
       <Erro mensagem={erro} />
       {travada && (
@@ -98,8 +107,9 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
       {n === 1 && (
         <form action={salvarPassoApr} className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
           {hidden}
-          <h2 className="font-semibold sm:col-span-2">Cabeçalho</h2>
+          <h2 className="font-semibold sm:col-span-2">Geral</h2>
           <label className="text-sm sm:col-span-2">Tarefa<input name="titulo" required defaultValue={apr.title} className="input mt-1" /></label>
+          <label className="text-sm sm:col-span-2">Operação a realizar<textarea name="descricao" rows={2} required defaultValue={apr.description ?? ""} className="input mt-1" placeholder="Descreva a atividade de forma clara e objetiva" /></label>
           <label className="text-sm">Data de elaboração<input name="data" type="date" defaultValue={apr.planned_on} className="input mt-1" /></label>
           <label className="text-sm">
             Área ou setor
@@ -108,18 +118,18 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
               {(setores ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
-          <label className="text-sm">Local exato<input name="local" defaultValue={apr.location ?? ""} className="input mt-1" /></label>
+          <label className="text-sm">Localização técnica<input name="local" required defaultValue={apr.location ?? ""} className="input mt-1" placeholder="Onde, na planta" /></label>
+          <label className="text-sm">Posto de emergência<input name="posto_emergencia" required defaultValue={b.geral?.posto_emergencia ?? ""} className="input mt-1" /></label>
           <label className="text-sm">Equipamento ou ativo (TAG)<input name="ativo" defaultValue={apr.equipment_tag ?? ""} className="input mt-1" /></label>
-          <label className="text-sm">Início da vigência<input name="janela_inicio" type="datetime-local" defaultValue={paraInput(apr.window_start)} className="input mt-1" /></label>
-          <label className="text-sm">Fim da vigência<input name="janela_fim" type="datetime-local" defaultValue={paraInput(apr.window_end)} className="input mt-1" /></label>
-          <label className="text-sm sm:col-span-2">
+          <label className="text-sm">
             Empresa executante
             <select name="executante" defaultValue={apr.contractor_id ?? ""} className="input mt-1">
               <option value="">Própria empresa</option>
               {(contratadas ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <label className="text-sm sm:col-span-2">Descrição e limites da tarefa<textarea name="descricao" rows={2} defaultValue={apr.description ?? ""} className="input mt-1" /></label>
+          <label className="text-sm">Início da vigência<input name="janela_inicio" type="datetime-local" defaultValue={paraInput(apr.window_start)} className="input mt-1" /></label>
+          <label className="text-sm">Fim da vigência<input name="janela_fim" type="datetime-local" defaultValue={paraInput(apr.window_end)} className="input mt-1" /></label>
           <label className="text-sm">Atividades simultâneas<input name="simultaneas" defaultValue={apr.simultaneous_activities ?? ""} className="input mt-1" /></label>
           <label className="text-sm">Interfaces<input name="interfaces" defaultValue={apr.interfaces ?? ""} className="input mt-1" /></label>
           <div className="sm:col-span-2">{rodape}</div>
@@ -127,95 +137,130 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
       )}
 
       {n === 2 && (
-        <form action={salvarPassoApr} className="mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <form action={salvarPassoApr} className={card}>
           {hidden}
-          <h2 className="font-semibold">Equipe e preparo</h2>
-          <p className="text-sm text-slate-600">Responda pela equipe. Se algo preocupar, pare e chame o supervisor antes de começar.</p>
+          <h2 className="font-semibold">Condições pessoais</h2>
+          <p className="text-sm text-slate-600">Verifique se a equipe está em condições de executar a tarefa. Com qualquer resposta Não, a APR não chega à assinatura.</p>
           {LIMITACOES.map((l) => (
             <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-sm">
               <span className="max-w-md">{l.pergunta}</span>
               <SimNao nome={l.id} valor={b.limitacoes?.[l.id] as boolean | null | undefined} />
             </div>
           ))}
-          <label className="block text-sm">Observações<textarea name="obs" rows={2} defaultValue={b.limitacoes?.obs ?? ""} className="input mt-1" /></label>
+          <label className="block text-sm">Observações<textarea name="obs" rows={2} defaultValue={(b.limitacoes?.obs as string) ?? ""} className="input mt-1" /></label>
           {rodape}
         </form>
       )}
 
       {n === 3 && (
-        <form action={salvarPassoApr} className="mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <form action={salvarPassoApr} className={`${card} group`}>
           {hidden}
-          <h2 className="font-semibold">Ambiente e clima</h2>
+          <h2 className="font-semibold">Meteorologia</h2>
+          <p className="text-sm text-slate-600">Escolha a condição do tempo no local. Se não corresponder a nenhuma, use &ldquo;Outra condição&rdquo;.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {CLIMA.map((c) => (
               <label key={c.id} className={chip}>
-                <input type="checkbox" name="clima" value={c.id} defaultChecked={b.ambiente?.clima?.includes(c.id)} className="accent-emerald-700" />
+                <input type="radio" name="condicao" value={c.id} required defaultChecked={b.ambiente?.condicao === c.id} className="accent-emerald-700" />
                 {c.rotulo}
               </label>
             ))}
           </div>
-          <label className="block text-sm">Observações do local<textarea name="obs" rows={2} defaultValue={b.ambiente?.obs ?? ""} className="input mt-1" /></label>
+          <label className="block text-sm">Se for outra condição, descreva<input name="condicao_outra" defaultValue={b.ambiente?.condicao_outra ?? ""} className="input mt-1" /></label>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-sm">
+            <span>Existe risco por causa do tempo?</span>
+            <SimNao nome="existe_risco" valor={b.ambiente?.existe_risco} />
+          </div>
+          <label className="block text-sm">Se sim, descreva as medidas adotadas<textarea name="medidas" rows={2} defaultValue={b.ambiente?.medidas ?? ""} className="input mt-1" /></label>
           {rodape}
         </form>
       )}
 
       {n === 4 && (
-        <form action={salvarPassoApr} className="mt-5 space-y-3">
-          {hidden}
-          <h2 className="font-semibold">Perigos da tarefa</h2>
-          <p className="text-sm text-slate-600">Marque cada perigo que existe nesta tarefa e escolha os riscos e os controles. As opções são sugestões gerais: valide para a sua operação.</p>
-          {PERIGOS.map((p) => {
-            const marcado = b.perigos?.[p.id];
-            return (
-              <details key={p.id} open={!!marcado} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <summary className="flex cursor-pointer items-center gap-3 p-3">
-                  <Pictograma id={p.icone} />
-                  <span className="flex-1 font-medium">{p.nome}</span>
-                  <label className="flex items-center gap-2 text-sm text-slate-600">
-                    <input type="checkbox" name={`perigo_${p.id}`} defaultChecked={!!marcado} className="size-5 accent-emerald-700" />
-                    Existe
-                  </label>
-                </summary>
-                <div className="grid gap-4 border-t border-slate-100 p-3 sm:grid-cols-2">
+        <div className="mt-5 space-y-3">
+          <h2 className="font-semibold">Perigos, um por vez</h2>
+          <nav aria-label="Perigos" className="flex gap-2 overflow-x-auto pb-1">
+            {PERIGOS.map((p) => {
+              const r = b.perigos?.[p.id];
+              return (
+                <Link
+                  key={p.id}
+                  href={`${voltar}/montar?passo=4&perigo=${p.id}`}
+                  aria-label={p.nome}
+                  aria-current={p.id === atual.id ? "step" : undefined}
+                  className={`flex shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 ${p.id === atual.id ? "bg-slate-100" : ""}`}
+                >
+                  <Pictograma id={p.icone} tamanho="size-10" />
+                  <span className={`h-1 w-10 rounded-full ${!r ? "bg-slate-200" : r.presente ? "bg-amber-500" : "bg-emerald-600"}`} />
+                </Link>
+              );
+            })}
+          </nav>
+          <p className="text-xs text-slate-600">Perigo {posAtual + 1} de {PERIGOS.length}: {respondidos} respondido(s), faltam {PERIGOS.length - respondidos}.</p>
+          <form action={salvarPerigoApr} className="group space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" key={atual.id}>
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="base" value={base} />
+            <input type="hidden" name="perigo" value={atual.id} />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Pictograma id={atual.icone} />
+                <p className="font-semibold">{atual.nome}</p>
+              </div>
+              <SimNao nome="presente" valor={respAtual?.presente} />
+            </div>
+            <p className="text-xs text-slate-500">As opções são sugestões gerais: valide para a sua operação.</p>
+            <div className="hidden space-y-4 group-has-[input[value=sim]:checked]:block">
+              {atual.livre ? (
+                <div className="grid gap-3">
+                  <label className="text-sm">Qual é o perigo?<input name="descricao" defaultValue={respAtual?.descricao ?? ""} className="input mt-1" /></label>
+                  <label className="text-sm">Qual é o risco?<input name="risco_texto" defaultValue={respAtual?.risco_texto ?? ""} className="input mt-1" /></label>
+                  <label className="text-sm">Qual é a medida de controle?<input name="controle_texto" defaultValue={respAtual?.controle_texto ?? ""} className="input mt-1" /></label>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
                   <fieldset>
                     <legend className="text-xs font-semibold uppercase text-slate-500">Riscos</legend>
                     <div className="mt-1 space-y-1.5">
-                      {p.riscos.map((r) => (
+                      {atual.riscos.map((r) => (
                         <label key={r.id} className={chip}>
-                          <input type="checkbox" name={`riscos_${p.id}`} value={r.id} defaultChecked={marcado?.riscos.includes(r.id)} className="accent-emerald-700" />
+                          <input type="checkbox" name="riscos" value={r.id} defaultChecked={respAtual?.riscos.includes(r.id)} className="accent-emerald-700" />
                           {r.rotulo}
                         </label>
                       ))}
                     </div>
+                    <label className="mt-2 block text-sm">Outro risco<input name="outro_risco" defaultValue={respAtual?.outro_risco ?? ""} className="input mt-1" /></label>
                   </fieldset>
                   <fieldset>
                     <legend className="text-xs font-semibold uppercase text-slate-500">Controles</legend>
                     <div className="mt-1 space-y-1.5">
-                      {p.controles.map((r) => (
+                      {atual.controles.map((r) => (
                         <label key={r.id} className={chip}>
-                          <input type="checkbox" name={`controles_${p.id}`} value={r.id} defaultChecked={marcado?.controles.includes(r.id)} className="accent-emerald-700" />
+                          <input type="checkbox" name="controles" value={r.id} defaultChecked={respAtual?.controles.includes(r.id)} className="accent-emerald-700" />
                           {r.rotulo}
                         </label>
                       ))}
                     </div>
+                    <label className="mt-2 block text-sm">Outra medida de controle<input name="outro_controle" defaultValue={respAtual?.outro_controle ?? ""} className="input mt-1" /></label>
                   </fieldset>
-                  <label className="text-sm sm:col-span-2">
-                    Outro risco ou controle
-                    <input name={`outro_${p.id}`} defaultValue={marcado?.outro ?? ""} maxLength={300} className="input mt-1" />
-                  </label>
                 </div>
-              </details>
-            );
-          })}
-          {rodape}
-        </form>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              {posAtual > 0 ? (
+                <Link href={`${voltar}/montar?passo=4&perigo=${PERIGOS[posAtual - 1].id}`} className="btn-ghost">← Perigo anterior</Link>
+              ) : (
+                <Link href={`${voltar}/montar?passo=3`} className="btn-ghost">← Meteorologia</Link>
+              )}
+              <button className="btn min-w-40">{posAtual === PERIGOS.length - 1 ? "Salvar e ir para EPI →" : "Salvar e ir ao próximo →"}</button>
+            </div>
+          </form>
+        </div>
       )}
 
       {n === 5 && (
-        <form action={salvarPassoApr} className="mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <form action={salvarPassoApr} className={card}>
           {hidden}
-          <h2 className="font-semibold">EPIs específicos</h2>
-          <p className="text-sm text-slate-600">Além dos EPIs básicos que a sua empresa exige na área.</p>
+          <h2 className="font-semibold">EPI: proteção específica</h2>
+          <p className="text-sm text-slate-600">Marque o que a tarefa exige, além dos EPIs básicos da área. A aba não pode ficar sem resposta.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {EPIS_ESPECIFICOS.map((e) => (
               <label key={e.id} className={chip}>
@@ -225,32 +270,37 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
               </label>
             ))}
           </div>
-          <label className="block text-sm">Outros EPIs<input name="outros" defaultValue={b.epis?.outros ?? ""} className="input mt-1" /></label>
+          <label className="block text-sm">Outro elemento de proteção especial<input name="outros" defaultValue={b.epis?.outros ?? ""} className="input mt-1" /></label>
+          <label className={chip}>
+            <input type="checkbox" name="nenhum" defaultChecked={b.epis?.nenhum} className="accent-emerald-700" />
+            Não requer EPI específico
+          </label>
           {rodape}
         </form>
       )}
 
       {n === 6 && (
-        <form action={salvarPassoApr} className="mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <form action={salvarPassoApr} className={`${card} group`}>
           {hidden}
-          <h2 className="font-semibold">Energias e bloqueio</h2>
-          <div className="flex items-center gap-3"><Pictograma id="energia" /><p className="text-sm text-slate-600">Marque as fontes de energia presentes na tarefa.</p></div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {ENERGIAS.map((e) => (
-              <label key={e.id} className={chip}>
-                <input type="checkbox" name="fontes" value={e.id} defaultChecked={b.energias?.fontes?.includes(e.id)} className="accent-emerald-700" />
-                {e.rotulo}
-              </label>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-sm">
-            <span>O bloqueio foi aplicado e testado?</span><SimNao nome="bloqueio_efetivo" valor={b.energias?.bloqueio_efetivo} />
-          </div>
-          <label className="block text-sm">Número do cadeado ou da etiqueta<input name="cadeado_etiqueta" defaultValue={b.energias?.cadeado_etiqueta ?? ""} className="input mt-1" /></label>
+          <h2 className="font-semibold">Bloqueios</h2>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span>A energia residual foi dissipada?</span><SimNao nome="residual" valor={b.energias?.energia_residual_dissipada} />
+            <span>É preciso bloquear alguma energia?</span>
+            <SimNao nome="precisa" valor={b.energias?.precisa} />
           </div>
-          <label className="block text-sm">Observações<textarea name="obs" rows={2} defaultValue={b.energias?.obs ?? ""} className="input mt-1" /></label>
+          <div className="hidden space-y-4 group-has-[input[name=precisa][value=sim]:checked]:block">
+            <label className="block text-sm">Qual energia ou equipamento será bloqueado?<input name="fonte" defaultValue={b.energias?.fonte ?? ""} className="input mt-1" /></label>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>O bloqueio foi executado?</span>
+              <SimNao nome="executado" valor={b.energias?.executado} obrigatorio={false} />
+            </div>
+            <label className="block text-sm">Número do cadeado ou da etiqueta<input name="cadeado_etiqueta" defaultValue={b.energias?.cadeado_etiqueta ?? ""} className="input mt-1" /></label>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>Existem energias remanescentes?</span>
+              <SimNao nome="residual" valor={b.energias?.residual} obrigatorio={false} />
+            </div>
+            <label className="block text-sm">Se sim: qual é e como foi controlada<textarea name="residual_descricao" rows={2} defaultValue={b.energias?.residual_descricao ?? ""} className="input mt-1" /></label>
+            <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">Foto de evidência do bloqueio: chega no próximo passo do plano.</p>
+          </div>
           {rodape}
         </form>
       )}
@@ -259,10 +309,18 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
         <div className="mt-5 space-y-3">
           <ResumoBlocos blocos={b} />
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
-            <p>Falta detalhar as etapas da tarefa, assinar a equipe e enviar para aprovação. Isso é feito na página da APR.</p>
+            <h2 className="font-semibold">Responsáveis e finalização</h2>
+            {([1, 2, 3, 4, 5, 6] as const).some((k) => falta[k].length) ? (
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-amber-900">
+                {([1, 2, 3, 4, 5, 6] as const).flatMap((k) => falta[k].map((m) => <li key={`${k}${m}`}>{PASSOS[k - 1].nome}: {m.replace("Aviso: ", "")}</li>))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-emerald-800">Todas as abas estão completas.</p>
+            )}
+            <p className="mt-3">A assinatura do emissor e do responsável pela atividade e o botão Finalizar chegam no próximo passo do plano. Por enquanto, siga pela página da APR.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href={`${voltar}/montar?passo=6`} className="btn-ghost">← Voltar</Link>
-              <Link href={voltar} className="btn">Ir para as etapas e o envio →</Link>
+              <Link href={voltar} className="btn">Ir para a página da APR →</Link>
             </div>
           </div>
         </div>
@@ -271,50 +329,60 @@ export async function AprMontar({ id, base, passo, erro }: { id: string; base: "
   );
 }
 
-/** Resumo somente leitura dos blocos (usado no último passo e na página da APR). */
+/** Resumo somente leitura dos blocos (usado na última aba e na página da APR). */
 export function ResumoBlocos({ blocos: b }: { blocos: Blocos }) {
-  const perigos = Object.entries(b.perigos ?? {});
-  const alertas = LIMITACOES.filter((l) => b.limitacoes?.[l.id] === (l.alerta ? true : false));
-  const vazio = !b.limitacoes && !b.ambiente && !perigos.length && !b.epis && !b.energias;
+  const perigos = PERIGOS.map((p) => [p, b.perigos?.[p.id]] as const).filter(([, v]) => v?.presente);
+  const naoLimite = LIMITACOES.filter((l) => b.limitacoes?.[l.id] === false);
+  const vazio = !b.geral && !b.limitacoes && !b.ambiente && !b.perigos && !b.epis && !b.energias;
   if (vazio) return <p className="text-sm text-slate-500">Os blocos desta APR ainda não foram preenchidos.</p>;
+  const a = b.ambiente;
   return (
     <div className="space-y-3 text-sm">
-      {alertas.length > 0 && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
-          Atenção: {alertas.map((a) => a.pergunta).join(" · ")} — chame o supervisor antes de começar.
+      {naoLimite.length > 0 && (
+        <p className="rounded-md bg-red-50 px-3 py-2 text-red-900">
+          Condições pessoais com resposta Não: {naoLimite.map((l) => l.pergunta).join(" · ")}. A APR não pode ser assinada.
         </p>
       )}
-      {b.ambiente?.clima && b.ambiente.clima.length > 0 && (
-        <p><span className="text-slate-500">Ambiente:</span> {b.ambiente.clima.map((c) => rotuloDe(CLIMA, c)).join(", ")}{b.ambiente.obs ? ` · ${b.ambiente.obs}` : ""}</p>
+      {b.geral?.posto_emergencia && <p><span className="text-slate-500">Posto de emergência:</span> {b.geral.posto_emergencia}</p>}
+      {a?.condicao && (
+        <p>
+          <span className="text-slate-500">Tempo:</span> {a.condicao === "outro" ? a.condicao_outra : rotuloDe(CLIMA, a.condicao)}
+          {a.existe_risco != null && ` · ${a.existe_risco ? "com risco" : "sem risco"}`}{a.medidas ? ` · ${a.medidas}` : ""}
+        </p>
       )}
       {perigos.length > 0 && (
         <ul className="grid gap-2 sm:grid-cols-2">
-          {perigos.map(([pid, v]) => {
-            const p = PERIGOS.find((x) => x.id === pid);
-            if (!p) return null;
-            return (
-              <li key={pid} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3">
-                <Pictograma id={p.icone} tamanho="size-9" />
-                <div>
-                  <p className="font-medium">{p.nome}</p>
-                  {v.riscos.length > 0 && <p className="text-xs text-slate-600">Riscos: {v.riscos.map((r) => rotuloDe(p.riscos, r)).join(", ")}</p>}
-                  {v.controles.length > 0 && <p className="text-xs text-slate-600">Controles: {v.controles.map((r) => rotuloDe(p.controles, r)).join(", ")}</p>}
-                  {v.outro && <p className="text-xs text-slate-600">Outro: {v.outro}</p>}
-                </div>
-              </li>
-            );
-          })}
+          {perigos.map(([p, v]) => (
+            <li key={p.id} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3">
+              <Pictograma id={p.icone} tamanho="size-9" />
+              <div>
+                <p className="font-medium">{p.livre ? v?.descricao || p.nome : p.nome}</p>
+                {p.livre ? (
+                  <p className="text-xs text-slate-600">Risco: {v?.risco_texto} · Controle: {v?.controle_texto}</p>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-600">Riscos: {[...(v?.riscos ?? []).map((r) => rotuloDe(p.riscos, r)), v?.outro_risco].filter(Boolean).join(", ")}</p>
+                    <p className="text-xs text-slate-600">Controles: {[...(v?.controles ?? []).map((r) => rotuloDe(p.controles, r)), v?.outro_controle].filter(Boolean).join(", ")}</p>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
         </ul>
       )}
-      {b.epis && ((b.epis.selecionados?.length ?? 0) > 0 || b.epis.outros) && (
-        <p><span className="text-slate-500">EPIs específicos:</span> {[...(b.epis.selecionados ?? []).map((e) => rotuloDe(EPIS_ESPECIFICOS, e)), b.epis.outros].filter(Boolean).join(", ")}</p>
-      )}
-      {b.energias && (
+      {b.perigos && perigos.length === 0 && <p className="text-slate-600">Nenhum perigo marcado como presente.</p>}
+      {b.epis && (
         <p>
-          <span className="text-slate-500">Energias:</span> {(b.energias.fontes ?? []).map((e) => rotuloDe(ENERGIAS, e)).join(", ") || "nenhuma marcada"}
-          {b.energias.bloqueio_efetivo != null && ` · bloqueio ${b.energias.bloqueio_efetivo ? "aplicado e testado" : "NÃO confirmado"}`}
-          {b.energias.cadeado_etiqueta ? ` · cadeado/etiqueta ${b.energias.cadeado_etiqueta}` : ""}
-          {b.energias.energia_residual_dissipada != null && ` · energia residual ${b.energias.energia_residual_dissipada ? "dissipada" : "NÃO dissipada"}`}
+          <span className="text-slate-500">EPIs específicos:</span>{" "}
+          {b.epis.nenhum ? "não requer" : [...(b.epis.selecionados ?? []).map((e) => rotuloDe(EPIS_ESPECIFICOS, e)), b.epis.outros].filter(Boolean).join(", ")}
+        </p>
+      )}
+      {b.energias && b.energias.precisa != null && (
+        <p>
+          <span className="text-slate-500">Bloqueios:</span>{" "}
+          {b.energias.precisa
+            ? `${b.energias.fonte ?? ""} · bloqueio ${b.energias.executado ? "executado" : "NÃO executado"}${b.energias.cadeado_etiqueta ? ` · cadeado/etiqueta ${b.energias.cadeado_etiqueta}` : ""} · energia remanescente: ${b.energias.residual ? b.energias.residual_descricao || "sim" : "não"}`
+            : "nenhuma energia a bloquear"}
         </p>
       )}
     </div>
