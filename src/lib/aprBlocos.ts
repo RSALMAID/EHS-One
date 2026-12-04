@@ -107,6 +107,7 @@ export type Blocos = {
   ambiente?: { condicao?: string; condicao_outra?: string; existe_risco?: boolean | null; medidas?: string };
   perigos?: Record<string, RespostaPerigo>;
   epis?: { nenhum?: boolean; selecionados?: string[]; outros?: string };
+  entrega?: { local_seguro?: boolean; area_limpa?: boolean; recebido_por?: string; em?: string };
   energias?: {
     precisa?: boolean | null;
     fonte?: string;

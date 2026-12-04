@@ -37,7 +37,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
   const [{ data: apr }, { data: setores }, { data: contratadas }, { data: assinaturas }, { data: pessoas }] = await Promise.all([
     supabase
       .from("aprs")
-      .select("id, number, title, status, planned_on, location, description, sector_id, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, blocos")
+      .select("id, number, title, status, revision, planned_on, location, description, sector_id, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, blocos")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("sectors").select("id, name").eq("organization_id", org.id).order("name"),
@@ -59,6 +59,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
     emissores.length > 0 && sigs.some((x) => x.role === "responsavel" && x.signed_at && !emissores.includes(x.worker_id));
   const voltar = `${base}/apr/${id}`;
   const travada = ["aprovada", "encerrada"].includes(apr.status);
+  const geralTravado = apr.revision > 0;
   const hidden = (
     <>
       <input type="hidden" name="id" value={id} />
@@ -118,22 +119,31 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
         <form action={salvarPassoApr} className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
           {hidden}
           <h2 className="font-semibold sm:col-span-2">Geral</h2>
-          <label className="text-sm sm:col-span-2">Tarefa<input name="titulo" required defaultValue={apr.title} className="input mt-1" /></label>
-          <label className="text-sm sm:col-span-2">Operação a realizar<textarea name="descricao" rows={2} required defaultValue={apr.description ?? ""} className="input mt-1" placeholder="Descreva a atividade de forma clara e objetiva" /></label>
+          {geralTravado && (
+            <>
+              <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 sm:col-span-2">
+                Nova versão: a aba Geral não muda, porque é a mesma atividade. Vigência, atividades simultâneas e interfaces podem mudar.
+              </p>
+              <input type="hidden" name="setor" value={apr.sector_id ?? ""} />
+              <input type="hidden" name="executante" value={apr.contractor_id ?? ""} />
+            </>
+          )}
+          <label className="text-sm sm:col-span-2">Tarefa<input name="titulo" required readOnly={geralTravado} defaultValue={apr.title} className="input mt-1" /></label>
+          <label className="text-sm sm:col-span-2">Operação a realizar<textarea name="descricao" rows={2} required readOnly={geralTravado} defaultValue={apr.description ?? ""} className="input mt-1" placeholder="Descreva a atividade de forma clara e objetiva" /></label>
           <label className="text-sm">Data de elaboração<input name="data" type="date" defaultValue={apr.planned_on} className="input mt-1" /></label>
           <label className="text-sm">
             Área ou setor
-            <select name="setor" defaultValue={apr.sector_id ?? ""} className="input mt-1">
+            <select name="setor" defaultValue={apr.sector_id ?? ""} className="input mt-1" disabled={geralTravado}>
               <option value="">— escolha —</option>
               {(setores ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
-          <label className="text-sm">Localização técnica<input name="local" required defaultValue={apr.location ?? ""} className="input mt-1" placeholder="Onde, na planta" /></label>
-          <label className="text-sm">Posto de emergência<input name="posto_emergencia" required defaultValue={b.geral?.posto_emergencia ?? ""} className="input mt-1" /></label>
-          <label className="text-sm">Equipamento ou ativo (TAG)<input name="ativo" defaultValue={apr.equipment_tag ?? ""} className="input mt-1" /></label>
+          <label className="text-sm">Localização técnica<input name="local" required readOnly={geralTravado} defaultValue={apr.location ?? ""} className="input mt-1" placeholder="Onde, na planta" /></label>
+          <label className="text-sm">Posto de emergência<input name="posto_emergencia" required readOnly={geralTravado} defaultValue={b.geral?.posto_emergencia ?? ""} className="input mt-1" /></label>
+          <label className="text-sm">Equipamento ou ativo (TAG)<input name="ativo" readOnly={geralTravado} defaultValue={apr.equipment_tag ?? ""} className="input mt-1" /></label>
           <label className="text-sm">
             Empresa executante
-            <select name="executante" defaultValue={apr.contractor_id ?? ""} className="input mt-1">
+            <select name="executante" defaultValue={apr.contractor_id ?? ""} className="input mt-1" disabled={geralTravado}>
               <option value="">Própria empresa</option>
               {(contratadas ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -368,7 +378,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
 export function ResumoBlocos({ blocos: b }: { blocos: Blocos }) {
   const perigos = PERIGOS.map((p) => [p, b.perigos?.[p.id]] as const).filter(([, v]) => v?.presente);
   const naoLimite = LIMITACOES.filter((l) => b.limitacoes?.[l.id] === false);
-  const vazio = !b.geral && !b.limitacoes && !b.ambiente && !b.perigos && !b.epis && !b.energias;
+  const vazio = !b.geral && !b.entrega && !b.limitacoes && !b.ambiente && !b.perigos && !b.epis && !b.energias;
   if (vazio) return <p className="text-sm text-slate-500">Os blocos desta APR ainda não foram preenchidos.</p>;
   const a = b.ambiente;
   return (
@@ -376,6 +386,11 @@ export function ResumoBlocos({ blocos: b }: { blocos: Blocos }) {
       {naoLimite.length > 0 && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-red-900">
           Condições pessoais com resposta Não: {naoLimite.map((l) => l.pergunta).join(" · ")}. A APR não pode ser assinada.
+        </p>
+      )}
+      {b.entrega && (
+        <p className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-900">
+          Tarefa entregue: local seguro e área limpa, recebida por {b.entrega.recebido_por}.
         </p>
       )}
       {b.geral?.posto_emergencia && <p><span className="text-slate-500">Posto de emergência:</span> {b.geral.posto_emergencia}</p>}
