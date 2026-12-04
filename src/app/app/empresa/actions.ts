@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { campo, seErro } from "@/lib/form";
+import { LOGO_MAX_BYTES, LOGO_TIPOS } from "@/lib/logo";
 import { perfisConvidaveis, requireOrg, type Role } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
@@ -80,4 +81,35 @@ export async function cancelarConviteEquipe(formData: FormData) {
   const { error } = await supabase.from("invitations").delete().eq("id", String(formData.get("id")));
   seErro(PATH, error);
   revalidatePath(PATH);
+}
+
+const erroLogo = (m: string) => redirect(`${PATH}?erro=${encodeURIComponent(m)}#logo`);
+
+export async function enviarLogo(formData: FormData) {
+  const org = await requireOrg();
+  const f = formData.get("logo");
+  if (!(f instanceof File) || f.size === 0) erroLogo("Escolha um arquivo de imagem.");
+  const arq = f as File;
+  if (!LOGO_TIPOS.includes(arq.type)) erroLogo("Use uma imagem PNG, JPG ou WebP.");
+  if (arq.size > LOGO_MAX_BYTES) erroLogo("A logo pode ter no máximo 1 MB.");
+  const supabase = await createClient();
+  const ext = arq.type === "image/png" ? "png" : arq.type === "image/webp" ? "webp" : "jpg";
+  const caminho = `${org.id}/logo-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from("logos").upload(caminho, arq, { contentType: arq.type });
+  seErro(PATH, error);
+  const { data: antes } = await supabase.from("organizations").select("logo_path").eq("id", org.id).single();
+  const { error: e2 } = await supabase.rpc("set_org_logo", { p_org: org.id, p_path: caminho });
+  seErro(PATH, e2);
+  if (antes?.logo_path) await supabase.storage.from("logos").remove([antes.logo_path]);
+  revalidatePath("/app", "layout");
+}
+
+export async function removerLogo() {
+  const org = await requireOrg();
+  const supabase = await createClient();
+  const { data: antes } = await supabase.from("organizations").select("logo_path").eq("id", org.id).single();
+  const { error } = await supabase.rpc("set_org_logo", { p_org: org.id, p_path: null });
+  seErro(PATH, error);
+  if (antes?.logo_path) await supabase.storage.from("logos").remove([antes.logo_path]);
+  revalidatePath("/app", "layout");
 }

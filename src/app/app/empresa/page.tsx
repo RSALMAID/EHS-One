@@ -1,11 +1,14 @@
 import { headers } from "next/headers";
 import { Erro } from "@/components/Erro";
 import { perfisConvidaveis, requireOrg } from "@/lib/org";
+import { urlLogo } from "@/lib/logo";
 import { createClient } from "@/lib/supabase/server";
 import {
   adicionarUnidade,
   cancelarConviteEquipe,
   convidarEquipe,
+  enviarLogo,
+  removerLogo,
   removerUnidade,
   salvarEmpresa,
 } from "./actions";
@@ -34,6 +37,9 @@ export default async function EmpresaPage({ searchParams }: Props) {
   ]);
   // CNAE e grau de risco (0024). Sem a 0024, os campos não aparecem.
   const { data: risco, error: semGrau } = await supabase.from("organizations").select("cnae, risk_grade").eq("id", org.id).single();
+  const { error: semLogo } = await supabase.from("organizations").select("logo_path").eq("id", org.id).single();
+  const logo = semLogo ? null : await urlLogo(supabase, org.id);
+  const podeLogo = ["proprietario", "admin_ehs"].includes(org.role);
   const setoresPorUnidade = (id: string) => (setores ?? []).filter((s) => s.unit_id === id).length;
   const podeEditar = org.role === "proprietario";
   const convidaveis = perfisConvidaveis(org.role);
@@ -55,6 +61,40 @@ export default async function EmpresaPage({ searchParams }: Props) {
         <h1 className="titulo">Empresa e unidades</h1>
         <Erro mensagem={erro} />
       </div>
+
+      {!semLogo && (
+        <section id="logo">
+          <h2 className="font-semibold">Logo da empresa</h2>
+          <div className="mt-3 flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex h-20 w-40 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50">
+              {logo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logo} alt="Logo da empresa" className="max-h-16 max-w-36 object-contain" />
+              ) : (
+                <span className="text-xs text-slate-500">Sem logo</span>
+              )}
+            </div>
+            <div className="text-sm text-slate-600">
+              Aparece no cabeçalho da APR, no PDF e na página de consulta. PNG, JPG ou WebP, até 1 MB.
+              {podeLogo ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <form action={enviarLogo} className="flex flex-wrap items-center gap-2">
+                    <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required className="text-sm" />
+                    <button className="btn">{logo ? "Trocar logo" : "Enviar logo"}</button>
+                  </form>
+                  {logo && (
+                    <form action={removerLogo}>
+                      <button className="btn-ghost">Remover</button>
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-1 text-xs text-slate-500">Só o proprietário ou o administrador de SSMA troca a logo.</div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section>
         <h2 className="font-semibold">Dados da empresa</h2>
