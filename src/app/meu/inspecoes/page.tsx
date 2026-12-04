@@ -41,13 +41,32 @@ export default async function MinhasInspecoesPage({ searchParams }: Props) {
     <div>
       <h1 className="text-xl font-bold">Inspeções</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Escolha o checklist, responda no local e tire foto do que estiver errado. Cada “Não” (com observação) vira uma ação
-        para a equipe de segurança.
+        Escolha o checklist, responda no local e tire foto do que estiver errado. Cada “Não” (com a condição observada)
+        vira um desvio para a equipe de segurança validar.
       </p>
       <Erro mensagem={erro} />
       {modelos?.length ? (
-        <details className="mt-4" open={!inspecoes.length}>
-          <summary className="btn w-full">+ Nova inspeção</summary>
+        <section className="mt-4">
+          <h2 className="font-semibold">Responder no celular</h2>
+          <p className="text-xs text-slate-500">
+            Funciona sem internet depois de aberto uma vez com sinal: as respostas ficam salvas no aparelho até o sistema
+            confirmar o recebimento.
+          </p>
+          <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-sm shadow-sm">
+            {modelos.map((m) => (
+              <li key={m.id}>
+                <Link href={`/meu/inspecoes/campo/${m.id}`} className="block px-4 py-3 font-medium active:bg-slate-50">
+                  {m.name}
+                  {m.equipment ? <span className="font-normal text-slate-500"> · equipamento</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {modelos?.length ? (
+        <details className="mt-4" open={false}>
+          <summary className="cursor-pointer text-sm text-emerald-800">Preencher pelo formulário completo (precisa de internet)</summary>
           <div className="mt-2">
             <NovaInspecao modelos={modelos} setores={setores} voltar="/meu/inspecoes" empresa={org.name} inspetor={eu?.full_name} />
           </div>

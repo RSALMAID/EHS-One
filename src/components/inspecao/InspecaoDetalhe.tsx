@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { BotaoImprimir } from "@/components/BotaoImprimir";
 import { Erro } from "@/components/Erro";
 import { dataBR } from "@/lib/datas";
-import { atendimento, numeroInspecao, RESPOSTAS } from "@/lib/inspecao";
+import { numeroEvento } from "@/lib/eventos";
+import { numeroInspecao, RESPOSTAS, type ResultadoInspecao } from "@/lib/inspecao";
 import { QuadroAssinatura } from "@/components/QuadroAssinatura";
 import { dataHora } from "@/lib/apr";
 import { requireOrg } from "@/lib/org";
@@ -49,6 +50,12 @@ type Resposta = {
   photo_name: string | null;
   action_id: string | null;
   actions: { number: number; status: string; plan_id: string } | null;
+  allow_na: boolean;
+  critical: boolean;
+  photo_required: boolean;
+  na_reason: string | null;
+  event_id: string | null;
+  events: { number: number } | null;
 };
 
 /** Tela da inspeção, igual na Gestão (base "/app") e no Meu EHS (base "/meu"). */
@@ -58,7 +65,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [{ data: insp }, { data: resp }, { data: ass }] = await Promise.all([
+  const [{ data: insp }, { data: resp }, { data: ass }, { data: res }] = await Promise.all([
     supabase
       .from("inspections")
       .select(
@@ -68,7 +75,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
       .maybeSingle(),
     supabase
       .from("inspection_answers")
-      .select("id, position, question, answer, comment, photo_path, photo_name, action_id, actions(number, status, plan_id)")
+      .select("id, position, question, answer, comment, photo_path, photo_name, action_id, actions(number, status, plan_id), allow_na, critical, photo_required, na_reason, event_id, events!inspection_answers_event_id_fkey(number)")
       .eq("inspection_id", id)
       .order("position"),
     supabase
@@ -76,6 +83,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
       .select("id, role, signer_name, signer_document, image, signed_at, ip, device, hash")
       .eq("inspection_id", id)
       .order("signed_at"),
+    supabase.rpc("inspection_result", { p_id: id }),
   ]);
   if (!insp) notFound();
   const i = insp as unknown as Inspecao;
@@ -87,7 +95,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
   const assinada = assinaturas.length > 0;
   const papeis = i.checklist_templates?.signature_roles?.length ? i.checklist_templates.signature_roles : ["Inspetor"];
   const faltaAssinar = papeis.filter((p) => !assinaturas.some((a) => a.role === p));
-  const at = atendimento(respostas);
+  const resultado = res as ResultadoInspecao | null;
   const voltar = `${base}/inspecoes/${i.id}`;
   const caminhos = respostas.map((r) => r.photo_path).filter(Boolean) as string[];
   const fotos = new Map<string, string>();
@@ -95,7 +103,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
     const { data: assinadas } = await supabase.storage.from("evidencias").createSignedUrls(caminhos, 3600);
     for (const f of assinadas ?? []) if (f.path && f.signedUrl) fotos.set(f.path, f.signedUrl);
   }
-  const nAcoes = Number(ok?.split("-")[1] ?? 0);
+  const nDesvios = Number(ok?.split("-")[1] ?? 0);
 
   return (
     <div>
@@ -114,16 +122,20 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
         <div><dt className="inline text-slate-400">Inspetor: </dt><dd className="inline">{i.inspector ?? "—"}{i.inspector_document ? ` (${i.inspector_document})` : ""}</dd></div>
         <div><dt className="inline text-slate-400">Situação: </dt><dd className="inline">{assinada ? "concluída e assinada" : concluida ? "concluída" : "em andamento"}</dd></div>
       </dl>
-      {concluida && (
+      {concluida && resultado && (
         <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
           <p>
-            Atendimento: <strong>{at.pct === null ? "—" : `${at.pct}%`}</strong> ({at.sim} Sim, {at.nao} Não, {at.na} N/A · Sim ÷ (Sim + Não))
+            Atendimento: <strong>{resultado.rotulo}</strong> ({resultado.sim} Sim, {resultado.nao} Não, {resultado.na} N/A · Sim ÷ (Sim + Não), N/A fora da conta)
           </p>
-          {i.checklist_templates?.equipment && (
-            <p className={`mt-1 font-medium ${at.nao ? "text-amber-800" : "text-emerald-800"}`}>
-              {at.nao
-                ? `Equipamento só pode ser liberado depois de tratar ${at.nao} item(ns) com "Não" (ações abertas no plano de ação).`
-                : "Equipamento liberado: 100% de atendimento nos itens aplicáveis."}
+          {resultado.falha_critica && (
+            <p className="mt-1 font-medium text-red-700">
+              Falha em item crítico: {resultado.itens_criticos_com_nao} item(ns) marcado(s) como crítico(s) com resposta “Não”.
+            </p>
+          )}
+          {resultado.nao > 0 && (
+            <p className="mt-1 text-slate-600">
+              Cada “Não” virou um desvio, que a equipe de SSMA valida e trata. O sistema registra; a decisão de usar o
+              equipamento ou seguir com a atividade é de quem responde pela área.
             </p>
           )}
         </div>
@@ -132,9 +144,9 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
       {ok && (
         <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 print:hidden">
           {ok?.startsWith("concluida")
-            ? nAcoes
-              ? `Inspeção concluída. ${nAcoes} não conformidade(s) viraram ações no plano de ação.`
-              : "Inspeção concluída, sem não conformidades."
+            ? nDesvios
+              ? `Inspeção concluída. ${nDesvios} item(ns) com “Não” viraram desvios para a equipe validar.`
+              : "Inspeção concluída, sem itens com “Não”."
             : ok === "assinada"
               ? "Assinatura registrada."
               : "Respostas salvas."}
@@ -147,11 +159,24 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
         <ol className="space-y-3">
           {respostas.map((r, n) => (
             <li key={r.id} className="rounded-xl border border-slate-200 bg-white shadow-sm p-3 text-sm">
-              <p className="font-medium">{n + 1}. {r.question}</p>
+              <p className="font-medium">
+                {n + 1}. {r.question}
+                {r.critical && <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">crítico</span>}
+                {r.photo_required && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">foto no “Não”</span>}
+              </p>
               {!editavel ? (
                 <p className="mt-1">
                   <span className={RESPOSTAS[r.answer ?? ""]?.classe}>{RESPOSTAS[r.answer ?? ""]?.texto ?? "—"}</span>
                   {r.comment ? ` · ${r.comment}` : ""}
+                  {r.answer === "na" && r.na_reason ? ` · justificativa: ${r.na_reason}` : ""}
+                  {r.event_id &&
+                    (base === "/app" ? (
+                      <Link href={`/app/eventos/${r.event_id}`} className="ml-2 text-emerald-700 underline">
+                        Desvio {r.events ? numeroEvento(r.events.number) : ""}
+                      </Link>
+                    ) : (
+                      <span className="ml-2 text-emerald-700">virou o desvio {r.events ? numeroEvento(r.events.number) : ""}</span>
+                    ))}
                   {r.actions &&
                     (base === "/app" ? (
                       <Link href={`/app/acoes/plano/${r.actions.plan_id}`} className="ml-2 text-emerald-700 underline">
@@ -164,7 +189,9 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
               ) : (
                 <>
                   <div className="mt-2 flex flex-wrap gap-4">
-                    {Object.entries(RESPOSTAS).map(([v, l]) => (
+                    {Object.entries(RESPOSTAS)
+                      .filter(([v]) => v !== "na" || r.allow_na)
+                      .map(([v, l]) => (
                       <label key={v} className="flex items-center gap-1">
                         <input type="radio" name={`r_${r.id}`} value={v} defaultChecked={r.answer === v} /> {l.texto}
                       </label>
@@ -174,10 +201,18 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
                     name={`c_${r.id}`}
                     defaultValue={r.comment ?? ""}
                     className="input mt-2"
-                    placeholder="Observação (obrigatória quando a resposta for Não)"
+                    placeholder="Condição observada (obrigatória quando a resposta for Não)"
                   />
+                  {r.allow_na && (
+                    <input
+                      name={`n_${r.id}`}
+                      defaultValue={r.na_reason ?? ""}
+                      className="input mt-2"
+                      placeholder="Por que não se aplica? (obrigatório quando a resposta for N/A)"
+                    />
+                  )}
                   <label className="mt-2 block text-xs text-slate-600 print:hidden">
-                    {r.photo_path ? "Trocar a foto" : "Foto (opcional)"}
+                    {r.photo_path ? "Trocar a foto" : r.photo_required ? "Foto (obrigatória quando a resposta for Não)" : "Foto (opcional)"}
                     <input name={`f_${r.id}`} type="file" accept="image/*" capture="environment" className="mt-1 block w-full text-xs" />
                   </label>
                 </>
@@ -202,7 +237,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
         {editavel && (
           <div className="mt-4 flex flex-wrap gap-3 print:hidden">
             <button className="btn-ghost" name="concluir" value="0">Salvar e continuar depois</button>
-            <button className="btn" name="concluir" value="1">Concluir e gerar ações</button>
+            <button className="btn" name="concluir" value="1">Concluir e gerar desvios</button>
           </div>
         )}
       </form>

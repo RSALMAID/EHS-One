@@ -75,7 +75,7 @@ export default async function ModelosPage({ searchParams }: Props) {
 
       <h2 id="biblioteca" className="mt-10 text-lg font-semibold text-slate-900">Biblioteca EHS One</h2>
       <p className="subtitulo">
-        Checklists prontos de equipamentos, com resposta Sim, Não ou N/A. &quot;Não&quot; exige observação e vira ação. Ao usar,
+        Checklists prontos de equipamentos, com resposta Sim, Não ou N/A. &quot;Não&quot; exige a condição observada e vira desvio. Ao usar,
         uma cópia entra na sua lista e pode ser editada.
       </p>
       <AvisoBanco erros={[falha]} script="0020_modelos_inspecao.sql" />

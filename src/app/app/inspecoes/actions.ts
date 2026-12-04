@@ -110,6 +110,27 @@ export async function adicionarPergunta(formData: FormData) {
   revalidatePath(`${PATH}/modelos/${modelo}`);
 }
 
+/** Marcas do item: aceita N/A, crítico, foto obrigatória no "Não". As inspeções já feitas guardam a cópia antiga. */
+export async function marcarPergunta(formData: FormData) {
+  await requireOrg();
+  const modelo = String(formData.get("modelo"));
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("checklist_items")
+    .update({
+      allow_na: formData.get("na") === "on",
+      critical: formData.get("critico") === "on",
+      photo_required: formData.get("foto") === "on",
+    })
+    .eq("id", String(formData.get("id")))
+    .select("id");
+  seErro(`${PATH}/modelos/${modelo}`, error);
+  if (!data?.length) {
+    redirect(`${PATH}/modelos/${modelo}?erro=${encodeURIComponent("Sem permissão para alterar este modelo.")}`);
+  }
+  revalidatePath(`${PATH}/modelos/${modelo}`);
+}
+
 export async function removerPergunta(formData: FormData) {
   await requireOrg();
   const modelo = String(formData.get("modelo"));
@@ -185,7 +206,7 @@ export async function iniciarInspecao(formData: FormData) {
   redirect(`${base}/${insp!.id}`);
 }
 
-/** Salva respostas, comentários e fotos. Com "concluir", o banco abre uma ação para cada não conformidade. */
+/** Salva respostas, comentários, justificativas de N/A e fotos. Com "concluir", o banco confere tudo e cria um desvio para cada "Não". */
 export async function salvarRespostas(formData: FormData) {
   const org = await requireOrg();
   const id = String(formData.get("id"));
@@ -202,6 +223,7 @@ export async function salvarRespostas(formData: FormData) {
     const dados: Record<string, string | null> = {
       answer: campo(formData, `r_${r.id}`),
       comment: campo(formData, `c_${r.id}`),
+      na_reason: campo(formData, `n_${r.id}`),
     };
     const foto = formData.get(`f_${r.id}`);
     if (foto instanceof File && foto.size > 0) {
@@ -216,19 +238,6 @@ export async function salvarRespostas(formData: FormData) {
   }
   const { error: e2 } = await supabase.from("inspections").update({ notes: campo(formData, "obs") }).eq("id", id);
   seErro(path, e2);
-  if (concluir) {
-    const { data: semObs } = await supabase
-      .from("inspection_answers")
-      .select("position")
-      .eq("inspection_id", id)
-      .eq("answer", "nao_conforme")
-      .or("comment.is.null,comment.eq.");
-    if (semObs?.length) {
-      const itens = semObs.map((r) => r.position).join(", ");
-      redirect(`${path}?erro=${encodeURIComponent(`Todo "Não" precisa de observação. Falta no(s) item(ns) ${itens}.`)}`);
-    }
-  }
-
   let ok = "salva";
   if (concluir) {
     const { data: n, error } = await supabase.rpc("conclude_inspection", { p_id: id });
@@ -236,7 +245,7 @@ export async function salvarRespostas(formData: FormData) {
     ok = `concluida-${n ?? 0}`;
   }
   revalidatePath(path);
-  revalidatePath("/app/acoes", "layout");
+  revalidatePath("/app/eventos", "layout");
   redirect(`${path}?ok=${ok}`);
 }
 
@@ -290,4 +299,48 @@ export async function assinarInspecao(formData: FormData) {
   seErro(path, error);
   revalidatePath(path);
   redirect(`${path}?ok=assinada#assinaturas`);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Checklist feito no celular (com ou sem internet), enviado de uma vez. Não redireciona.
+ * Ordem: fotos primeiro (num caminho fixo, então reenviar não duplica), depois submit_inspection,
+ * que cria a inspeção, as respostas e os desvios, tudo ou nada, e reconhece o reenvio pelo id.
+ * revisao = o banco recusou o conteúdo (não adianta reenviar igual); sem revisao = tentar de novo depois.
+ */
+export async function enviarChecklistGuardado(
+  formData: FormData,
+): Promise<{ ok: boolean; erro?: string; revisao?: boolean; id?: string; repetido?: boolean; desvios?: number }> {
+  const org = await requireOrg();
+  let p: { id?: string; answers?: { item_id: string; photo_path?: string; photo_name?: string }[] } & Record<string, unknown>;
+  try {
+    p = JSON.parse(String(formData.get("payload") ?? ""));
+  } catch {
+    return { ok: false, revisao: true, erro: "Envio ilegível." };
+  }
+  if (!p.id || !UUID.test(p.id) || !Array.isArray(p.answers)) return { ok: false, revisao: true, erro: "Envio incompleto." };
+  const supabase = await createClient();
+
+  for (const r of p.answers) {
+    const foto = formData.get(`f_${r.item_id}`);
+    if (!(foto instanceof File) || foto.size === 0 || !UUID.test(r.item_id)) continue;
+    const ext = (foto.name.split(".").pop() ?? "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "jpg";
+    const caminho = `${org.id}/inspecoes/${p.id}/${r.item_id}.${ext}`;
+    const { error } = await supabase.storage.from("evidencias").upload(caminho, foto, { contentType: foto.type });
+    // Já existe = subiu numa tentativa anterior.
+    if (error && !/exist|duplicate/i.test(error.message)) {
+      return { ok: false, erro: `A foto não subiu: ${error.message}` };
+    }
+    r.photo_path = caminho;
+    r.photo_name = foto.name;
+  }
+
+  const { data, error } = await supabase.rpc("submit_inspection", { p: { ...p, concluir: true } });
+  if (error) return { ok: false, revisao: !!error.code, erro: error.message };
+  const res = data as { id: string; repetido: boolean; desvios?: number };
+  revalidatePath("/meu/inspecoes");
+  revalidatePath(PATH, "layout");
+  revalidatePath("/app/eventos", "layout");
+  return { ok: true, id: res.id, repetido: res.repetido, desvios: res.desvios ?? 0 };
 }

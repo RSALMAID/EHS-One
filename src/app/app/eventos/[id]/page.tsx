@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Erro } from "@/components/Erro";
 import { MatrizRisco } from "@/components/MatrizRisco";
 import { numero } from "@/lib/acoes";
+import { numeroInspecao } from "@/lib/inspecao";
 import { CATEGORIAS_6M, METODOS, numeroEvento, STATUS_EVENTO, TIPOS_EVENTO } from "@/lib/eventos";
 import { requireOrg } from "@/lib/org";
 import { NivelBadge, PROBABILIDADE, SEVERIDADE, TIPOS_RISCO } from "@/lib/risco";
@@ -57,6 +58,10 @@ export default async function EventoPage({ params, searchParams }: Props) {
       supabase.from("action_plans").select("id, number").eq("origin", "ocorrencia").eq("origin_ref", id).maybeSingle(),
     ]);
   const causas = (causasData ?? []) as unknown as Causa[];
+  // Origem checklist (0036): a inspeção de onde o desvio veio.
+  const { data: origemInsp } = e.inspection_id
+    ? await supabase.from("inspections").select("id, number").eq("id", e.inspection_id).maybeSingle()
+    : { data: null };
   const caminhos = (arquivos ?? []).map((a) => a.file_path);
   const { data: urls } = caminhos.length
     ? await supabase.storage.from("evidencias").createSignedUrls(caminhos, 3600)
@@ -121,6 +126,37 @@ export default async function EventoPage({ params, searchParams }: Props) {
       </p>
       <Erro mensagem={erro} />
 
+      {e.reported_description != null && (
+        <section className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+          <p className="font-semibold">Relato original (não muda)</p>
+          <p className="mt-1 text-slate-600">
+            {TIPOS_EVENTO[e.reported_kind]?.nome ?? e.reported_kind}
+            {e.reported_risk_type ? ` · risco ${TIPOS_RISCO[e.reported_risk_type] ?? e.reported_risk_type}` : ""}
+            {e.origin === "checklist" && (
+              <>
+                {" · veio do checklist "}
+                {origemInsp ? (
+                  <Link href={`/app/inspecoes/${origemInsp.id}`} className="text-emerald-700 underline">
+                    {numeroInspecao(origemInsp.number)}
+                  </Link>
+                ) : (
+                  "(inspeção sem acesso ou excluída)"
+                )}
+              </>
+            )}
+            {e.origin === "recusa" && " · veio de uma recusa de atividade"}
+            {e.equipment_tag ? ` · TAG ${e.equipment_tag}` : ""}
+          </p>
+          <p className="mt-2 whitespace-pre-wrap">{e.reported_description}</p>
+          <p className="mt-3 text-slate-600">
+            {e.validated_at
+              ? `Classificação validada pela equipe em ${new Date(e.validated_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}: ${TIPOS_EVENTO[e.validated_kind]?.nome ?? "—"}.`
+              : "Classificação ainda não validada pela equipe."}
+            {e.validation_reason ? ` Motivo: ${e.validation_reason}` : ""}
+          </p>
+        </section>
+      )}
+
       <form action={salvarEvento} className="mt-6 grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2">
         <input type="hidden" name="id" value={e.id} />
         <p className="font-semibold sm:col-span-2">Registro e classificação</p>
@@ -140,6 +176,17 @@ export default async function EventoPage({ params, searchParams }: Props) {
             ))}
           </select>
         </label>
+        {e.reported_description != null && (
+          <label className="sm:col-span-2">
+            Motivo da alteração da classificação
+            <input
+              name="motivo_validacao"
+              defaultValue={e.validation_reason ?? ""}
+              className="input mt-1"
+              placeholder="Obrigatório se o tipo for diferente do relato original"
+            />
+          </label>
+        )}
         <label>
           Quando
           <input name="quando" type="datetime-local" defaultValue={paraInput(e.occurred_at)} className="input mt-1" />

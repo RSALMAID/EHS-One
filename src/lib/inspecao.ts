@@ -4,12 +4,18 @@ export const RESPOSTAS: Record<string, { texto: string; classe: string }> = {
   na: { texto: "N/A", classe: "text-slate-500" },
 };
 
-/** Atendimento = Sim ÷ (Sim + Não). Itens N/A não entram no cálculo. */
-export function atendimento(respostas: { answer: string | null }[]) {
-  const sim = respostas.filter((r) => r.answer === "conforme").length;
-  const nao = respostas.filter((r) => r.answer === "nao_conforme").length;
-  return { sim, nao, na: respostas.filter((r) => r.answer === "na").length, pct: sim + nao ? Math.round((sim / (sim + nao)) * 100) : null };
-}
+/** Resultado calculado no banco (inspection_result, 0036). percentual = Sim ÷ (Sim + Não), arredondado para baixo. */
+export type ResultadoInspecao = {
+  sim: number;
+  nao: number;
+  na: number;
+  sem_resposta: number;
+  aplicaveis: number;
+  percentual: number | null;
+  rotulo: string;
+  falha_critica: boolean;
+  itens_criticos_com_nao: number;
+};
 
 export const numeroInspecao = (n: number) => `I-${String(n).padStart(4, "0")}`;
 
