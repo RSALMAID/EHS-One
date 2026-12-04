@@ -3,7 +3,7 @@ import type { Role } from "./org";
 export const STATUS_APR: Record<string, string> = {
   rascunho: "Rascunho",
   aguardando_aprovacao: "Aguardando aprovação",
-  aprovada: "Aprovada",
+  aprovada: "Finalizada",
   reprovada: "Devolvida para ajuste",
   encerrada: "Encerrada",
 };
@@ -33,7 +33,7 @@ export const STATUS_PT: Record<string, string> = {
 export const PAPEIS: Record<string, string> = {
   executante: "Executante",
   responsavel: "Responsável pela tarefa",
-  emitente: "Emitente",
+  emitente: "Emissor",
   vigia: "Vigia",
 };
 

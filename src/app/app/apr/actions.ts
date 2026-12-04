@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr";
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
-import { lerBloco } from "@/lib/aprBlocos";
+import { type Blocos, bloqueantes, lerBloco, lerPerigo, pendencias, PERIGOS } from "@/lib/aprBlocos";
 import { campo, seErro, voltaSegura } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -171,7 +171,7 @@ export async function salvarCabecalhoApr(formData: FormData) {
   ok(volta);
 }
 
-/** Um passo do assistente da APR: grava o cabeçalho (passo 1) ou um bloco (passos 2 a 6) e vai ao próximo. */
+/** Um passo do assistente da APR: grava o cabeçalho e o bloco "geral" (passo 1) ou um bloco (passos 2, 3, 5 e 6) e vai ao próximo. */
 export async function salvarPassoApr(formData: FormData) {
   await requireOrg();
   const base = formData.get("base") === "/meu" ? "/meu" : "/app";
@@ -179,19 +179,21 @@ export async function salvarPassoApr(formData: FormData) {
   const passo = Number(formData.get("passo"));
   const volta = voltaSegura(`${base}/apr/${id}/montar`, "/app/apr");
   const { supabase } = await usuario();
-  let mudanca: Record<string, unknown>;
+  const bloco = lerBloco(passo, formData);
+  if (!bloco) return erroPasso(volta, passo, "Passo desconhecido.");
+  const { data: atual, error: e0 } = await supabase.from("aprs").select("blocos, title, description, location").eq("id", id).maybeSingle();
+  seErro(volta, e0);
+  if (!atual) return erroPasso(volta, passo, "Sem permissão para alterar esta APR.");
+  const blocos = { ...(atual.blocos as Blocos), [bloco[0]]: bloco[1] } as Blocos;
+  let mudanca: Record<string, unknown> = { blocos };
+  let cab = atual;
   if (passo === 1) {
     const titulo = campo(formData, "titulo");
-    if (!titulo) return erroPasso(volta, passo, "Diga qual é a tarefa.");
-    mudanca = { title: titulo, planned_on: campo(formData, "data") ?? undefined, ...cabecalhoApr(formData) };
-  } else {
-    const bloco = lerBloco(passo, formData);
-    if (!bloco) return erroPasso(volta, passo, "Passo desconhecido.");
-    const { data: atual, error: e0 } = await supabase.from("aprs").select("blocos").eq("id", id).maybeSingle();
-    seErro(volta, e0);
-    if (!atual) return erroPasso(volta, passo, "Sem permissão para alterar esta APR.");
-    mudanca = { blocos: { ...(atual.blocos as object), [bloco[0]]: bloco[1] } };
+    mudanca = { title: titulo ?? atual.title, planned_on: campo(formData, "data") ?? undefined, ...cabecalhoApr(formData), blocos };
+    cab = { ...atual, title: titulo, description: campo(formData, "descricao"), location: campo(formData, "local") };
   }
+  const faltas = bloqueantes(pendencias(cab, blocos)[passo] ?? []);
+  if (faltas.length) return erroPasso(volta, passo, faltas.join(" "));
   const { data, error } = await supabase.from("aprs").update(mudanca).eq("id", id).select("id");
   if (error) return erroPasso(volta, passo, error.message);
   if (!data?.length) return erroPasso(volta, passo, "Sem permissão para alterar esta APR.");
@@ -199,8 +201,53 @@ export async function salvarPassoApr(formData: FormData) {
   redirect(`${volta}?passo=${Math.min(passo + 1, 7)}`);
 }
 
+/** Um perigo por vez (aba Perigos): grava a resposta e vai ao próximo perigo (ou à aba EPI no último). */
+export async function salvarPerigoApr(formData: FormData) {
+  await requireOrg();
+  const base = formData.get("base") === "/meu" ? "/meu" : "/app";
+  const id = String(formData.get("id"));
+  const perigo = String(formData.get("perigo"));
+  const volta = voltaSegura(`${base}/apr/${id}/montar`, "/app/apr");
+  const aqui = `${volta}?passo=4&perigo=${perigo}`;
+  const { supabase } = await usuario();
+  const resposta = lerPerigo(perigo, formData);
+  if (!resposta) return erroPerigo(aqui, "Responda Sim ou Não.");
+  const { data: atual, error: e0 } = await supabase.from("aprs").select("blocos").eq("id", id).maybeSingle();
+  seErro(volta, e0);
+  if (!atual) return erroPerigo(aqui, "Sem permissão para alterar esta APR.");
+  const blocos = { ...(atual.blocos as Blocos) } as Blocos;
+  blocos.perigos = { ...(blocos.perigos ?? {}), [perigo]: resposta };
+  const faltas = pendencias({ title: "x", description: "x", location: "x" }, blocos)[4].filter((m) => m.startsWith(`${PERIGOS.find((p) => p.id === perigo)?.nome}:`));
+  if (faltas.length) return erroPerigo(aqui, faltas.join(" "));
+  const { data, error } = await supabase.from("aprs").update({ blocos }).eq("id", id).select("id");
+  if (error) return erroPerigo(aqui, error.message);
+  if (!data?.length) return erroPerigo(aqui, "Sem permissão para alterar esta APR.");
+  revalidatePath(`${base}/apr/${id}`);
+  const i = PERIGOS.findIndex((p) => p.id === perigo);
+  const proximo = PERIGOS[i + 1];
+  if (proximo) redirect(`${volta}?passo=4&perigo=${proximo.id}`);
+  const aberto = PERIGOS.find((p) => !blocos.perigos?.[p.id]);
+  if (aberto) redirect(`${volta}?passo=4&perigo=${aberto.id}&erro=${encodeURIComponent("Ainda falta responder " + aberto.nome + ".")}`);
+  redirect(`${volta}?passo=5`);
+}
+
+const erroPerigo = (aqui: string, msg: string): never => redirect(`${aqui}&erro=${encodeURIComponent(msg)}`);
+
 const erroPasso = (volta: string, passo: number, msg: string): never =>
   redirect(`${volta}?passo=${passo}&erro=${encodeURIComponent(msg)}`);
+
+/** Finaliza a APR: abas completas e assinatura do Emissor e do Responsável (a regra fica no banco). */
+export async function finalizarApr(formData: FormData) {
+  await requireOrg();
+  const base = formData.get("base") === "/meu" ? "/meu" : "/app";
+  const id = String(formData.get("id"));
+  const volta = voltaSegura(`${base}/apr/${id}`, "/app/apr");
+  const { supabase } = await usuario();
+  const { error } = await supabase.rpc("finalize_apr", { p_id: id });
+  if (error) return redirect(`${volta}/montar?passo=7&erro=${encodeURIComponent(error.message)}`);
+  revalidatePath(volta);
+  redirect(volta);
+}
 
 export async function removerEtapa(formData: FormData) {
   await requireOrg();

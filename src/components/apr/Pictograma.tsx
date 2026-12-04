@@ -1,6 +1,6 @@
 import {
   Anvil, ArrowDownToLine, Biohazard, Cable, Container, Drill, Ear, FlaskConical, Flame, HardHat, Mountain,
-  PlugZap, Truck, Volume2, Weight, Zap, type LucideIcon,
+  PlugZap, TriangleAlert, Truck, Volume2, Weight, Zap, type LucideIcon,
 } from "lucide-react";
 
 // Pictogramas do EHS One: ícones próprios do sistema (não reproduzem os de nenhum formulário externo).
@@ -20,6 +20,7 @@ const ICONES: Record<string, { Icone: LucideIcon; cor: string }> = {
   energia: { Icone: PlugZap, cor: "bg-amber-100 text-amber-800" },
   cabo: { Icone: Cable, cor: "bg-slate-100 text-slate-700" },
   epi: { Icone: HardHat, cor: "bg-emerald-100 text-emerald-800" },
+  outros: { Icone: TriangleAlert, cor: "bg-slate-200 text-slate-800" },
   auricular: { Icone: Ear, cor: "bg-slate-100 text-slate-700" },
 };
 
