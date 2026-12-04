@@ -11,7 +11,6 @@ import {
   revisarApr,
   salvarCabecalhoApr,
 } from "@/app/app/apr/actions";
-import { BotaoImprimir } from "@/components/BotaoImprimir";
 import { Erro } from "@/components/Erro";
 import { dataBR } from "@/lib/datas";
 import { dataHora, numeroApr, numeroPt, PERGUNTAS_REVISAO, podeAprovar, STATUS_APR, STATUS_PT, TIPOS_PT, VALIDACAO_ETAPA } from "@/lib/apr";
@@ -119,7 +118,9 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
     <div>
       <div className="flex items-center justify-between print:hidden">
         <Link href={`${base}/apr`} className="text-sm text-emerald-700 underline">← APRs</Link>
-        <BotaoImprimir />
+        <div className="flex gap-2">
+          <Link href={`${voltar}/imprimir`} className="btn-ghost">PDF e QR de consulta</Link>
+        </div>
       </div>
       <h1 className="mt-3 text-xl font-bold">
         {numeroApr(apr.number)} · {apr.title}
