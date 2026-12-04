@@ -137,7 +137,7 @@ select pg_temp.falha(format($c$update public.aprs set status = 'aguardando_aprov
   'não envia com etapa afetada sem revisar', 'afetadas');
 update public.apr_steps set controls = 'Linha de vida e cesto do guindaste' where id = pg_temp.id('e1');
 select pg_temp.ok((select validation_status from public.apr_steps where id = pg_temp.id('e1')) = 'pendente', 'etapa editada volta a pendente');
-update public.aprs set status = 'aguardando_aprovacao', equipment_tag = 'GD-01' where id = pg_temp.id('apr');
+update public.aprs set status = 'aguardando_aprovacao' where id = pg_temp.id('apr');
 select pg_temp.ok(public.approve_apr(pg_temp.id('apr')) = 2, 'revisão 2 aprovada');
 select pg_temp.ok((select snapshot->'etapas'->0->>'controls' from public.apr_revisions where apr_id = pg_temp.id('apr') and revision = 1) = 'Linha de vida'
   and (select snapshot->'etapas'->0->>'controls' from public.apr_revisions where apr_id = pg_temp.id('apr') and revision = 2) = 'Linha de vida e cesto do guindaste',

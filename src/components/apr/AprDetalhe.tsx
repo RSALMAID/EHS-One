@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import {
   adicionarEtapa,
   editarEtapa,
-  encerrarApr,
+  entregarApr,
   excluirApr,
   novaRevisaoApr,
   removerEtapa,
@@ -303,13 +303,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
           <Link href={`${voltar}/montar?passo=7`} className="btn">Assinar e finalizar</Link>
         )}
         {(equipe || autor) && apr.status === "aprovada" && (
-          <a href="#nova-revisao" className="btn-ghost">Nova revisão</a>
-        )}
-        {equipe && apr.status === "aprovada" && (
-          <form action={encerrarApr}>
-            {hidden}
-            <button className="btn-ghost">Encerrar APR (tarefa concluída)</button>
-          </form>
+          <a href="#nova-revisao" className="btn-ghost">Nova versão</a>
         )}
         {(autor || equipe) && ["rascunho", "reprovada"].includes(apr.status) && (
           <form action={excluirApr}>
@@ -336,13 +330,27 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         </form>
       )}
 
+      {apr.status === "aprovada" && (
+        <details id="entrega" className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm print:hidden">
+          <summary className="cursor-pointer font-medium text-emerald-800">Entregar a tarefa (encerra a APR)</summary>
+          <form action={entregarApr} className="mt-3 grid gap-3">
+            {hidden}
+            <p className="text-slate-600">Depois da entrega não é possível criar nova versão desta APR.</p>
+            <label className="flex items-center gap-2"><input type="checkbox" name="local_seguro" className="accent-emerald-700" /> O local está em condição segura</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="area_limpa" className="accent-emerald-700" /> A área está limpa</label>
+            <label>Recebido por *<input name="recebido_por" className="input mt-1" /></label>
+            <div><button className="btn">Entregar a tarefa</button></div>
+          </form>
+        </details>
+      )}
+
       {(equipe || autor) && apr.status === "aprovada" && (
         <details id="nova-revisao" className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm print:hidden">
-          <summary className="cursor-pointer font-medium text-emerald-800">Abrir nova revisão desta APR</summary>
+          <summary className="cursor-pointer font-medium text-emerald-800">Criar nova versão desta APR</summary>
           <form action={novaRevisaoApr} className="mt-3 grid gap-3">
             {hidden}
             <p className="text-slate-600">
-              A APR volta para rascunho. A revisão R{apr.revision} continua guardada e legível. As avaliações voltam como
+              A APR volta para rascunho e a aba Geral fica travada (é a mesma atividade). A versão R{apr.revision} continua guardada e legível. As avaliações voltam como
               “pendente” e precisam ser aprovadas de novo.
             </p>
             <label>Motivo da revisão *<input name="motivo" className="input mt-1" /></label>
@@ -371,7 +379,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
 
       {revisoes.length > 0 && (
         <section className="mt-8 text-sm">
-          <h2 className="font-semibold">Revisões aprovadas</h2>
+          <h2 className="font-semibold">Histórico de versões</h2>
           <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
             {revisoes.map((r) => (
               <li key={r.revision} className="px-4 py-2">

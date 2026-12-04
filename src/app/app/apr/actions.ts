@@ -322,6 +322,21 @@ export async function encerrarApr(formData: FormData) {
   ok(volta);
 }
 
+/** Entrega da tarefa: registra local seguro, área limpa e quem recebeu, e encerra a APR (a regra fica no banco). */
+export async function entregarApr(formData: FormData) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/apr");
+  const { supabase } = await usuario();
+  const { error } = await supabase.rpc("deliver_apr", {
+    p_id: String(formData.get("id")),
+    p_local_seguro: formData.get("local_seguro") === "on",
+    p_area_limpa: formData.get("area_limpa") === "on",
+    p_recebido_por: String(formData.get("recebido_por") ?? ""),
+  });
+  if (error) return erro(volta, error.message);
+  ok(volta);
+}
+
 export async function excluirApr(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/apr/x");
