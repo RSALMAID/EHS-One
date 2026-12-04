@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { salvarPassoApr, salvarPerigoApr } from "@/app/app/apr/actions";
+import { finalizarApr, salvarPassoApr, salvarPerigoApr } from "@/app/app/apr/actions";
 import { Erro } from "@/components/Erro";
 import {
   CLIMA, EPIS_ESPECIFICOS, LIMITACOES, PASSOS, PERIGOS, pendencias, rotuloDe, type Blocos,
 } from "@/lib/aprBlocos";
-import { numeroApr } from "@/lib/apr";
+import { numeroApr, podeAprovar } from "@/lib/apr";
 import { urlLogo } from "@/lib/logo";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
+import { Participantes, type Assinante } from "./Participantes";
 import { Pictograma } from "./Pictograma";
 
 const paraInput = (iso: string | null) =>
@@ -33,7 +34,7 @@ function SimNao({ nome, valor, obrigatorio = true }: { nome: string; valor: bool
 export async function AprMontar({ id, base, passo, perigo, erro }: { id: string; base: "/app" | "/meu"; passo?: string; perigo?: string; erro?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: apr }, { data: setores }, { data: contratadas }] = await Promise.all([
+  const [{ data: apr }, { data: setores }, { data: contratadas }, { data: assinaturas }, { data: pessoas }] = await Promise.all([
     supabase
       .from("aprs")
       .select("id, number, title, status, planned_on, location, description, sector_id, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, blocos")
@@ -41,12 +42,21 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
       .maybeSingle(),
     supabase.from("sectors").select("id, name").eq("organization_id", org.id).order("name"),
     supabase.from("contractors").select("id, name").eq("organization_id", org.id).eq("active", true).order("name"),
+    supabase.from("task_signatures").select("id, worker_id, role, signed_at").eq("apr_id", id).order("created_at"),
+    supabase.rpc("worker_directory", { p_org: org.id }),
   ]);
   if (!apr) notFound();
   const logo = await urlLogo(supabase, org.id);
   const n = Math.min(Math.max(Number(passo) || 1, 1), 7);
   const b = (apr.blocos ?? {}) as Blocos;
   const falta = pendencias(apr, b);
+  const pendenciasGerais = ([1, 2, 3, 4, 5, 6] as const).flatMap((k) =>
+    falta[k].filter((m) => !m.startsWith("Aviso:") || k === 2 || k === 6).map((m) => `${PASSOS[k - 1].nome}: ${m.replace("Aviso: ", "")}`),
+  );
+  const sigs = (assinaturas ?? []) as Assinante[];
+  const emissores = sigs.filter((x) => x.role === "emitente" && x.signed_at).map((x) => x.worker_id);
+  const temEmissorEResponsavel =
+    emissores.length > 0 && sigs.some((x) => x.role === "responsavel" && x.signed_at && !emissores.includes(x.worker_id));
   const voltar = `${base}/apr/${id}`;
   const travada = ["aprovada", "encerrada"].includes(apr.status);
   const hidden = (
@@ -310,19 +320,44 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           <ResumoBlocos blocos={b} />
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
             <h2 className="font-semibold">Responsáveis e finalização</h2>
-            {([1, 2, 3, 4, 5, 6] as const).some((k) => falta[k].length) ? (
+            <p className="mt-1 text-slate-600">
+              A APR vale com a assinatura de duas pessoas diferentes: o <strong>Emissor</strong> e o <strong>Responsável pela atividade</strong>.
+              Não há aprovação de gestor.
+            </p>
+            {pendenciasGerais.length > 0 ? (
               <ul className="mt-2 list-disc space-y-1 pl-5 text-amber-900">
-                {([1, 2, 3, 4, 5, 6] as const).flatMap((k) => falta[k].map((m) => <li key={`${k}${m}`}>{PASSOS[k - 1].nome}: {m.replace("Aviso: ", "")}</li>))}
+                {pendenciasGerais.map((m) => <li key={m}>{m}</li>)}
               </ul>
             ) : (
-              <p className="mt-1 text-emerald-800">Todas as abas estão completas.</p>
+              <p className="mt-2 text-emerald-800">Todas as abas estão completas.</p>
             )}
-            <p className="mt-3">A assinatura do emissor e do responsável pela atividade e o botão Finalizar chegam no próximo passo do plano. Por enquanto, siga pela página da APR.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link href={`${voltar}/montar?passo=6`} className="btn-ghost">← Voltar</Link>
-              <Link href={voltar} className="btn">Ir para a página da APR →</Link>
-            </div>
           </div>
+          <Participantes
+            alvo={{ apr: apr.id }}
+            assinaturas={(assinaturas ?? []) as Assinante[]}
+            pessoas={(pessoas ?? []) as { id: string; full_name: string }[]}
+            meuWorkerId={org.workerId}
+            podeEditar={!travada}
+            podeAssinar={apr.status !== "encerrada"}
+            voltar={`${voltar}/montar?passo=7`}
+            equipe={podeAprovar(org.role) && base === "/app"}
+            papeis={["emitente", "responsavel", "executante"]}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <Link href={`${voltar}/montar?passo=6`} className="btn-ghost">← Voltar</Link>
+            {travada ? (
+              <Link href={voltar} className="btn">Ver a APR finalizada →</Link>
+            ) : (
+              <form action={finalizarApr}>
+                <input type="hidden" name="id" value={id} />
+                <input type="hidden" name="base" value={base} />
+                <button className="btn min-w-40" disabled={pendenciasGerais.length > 0 || !temEmissorEResponsavel}>Finalizar APR</button>
+              </form>
+            )}
+          </div>
+          {!travada && !temEmissorEResponsavel && pendenciasGerais.length === 0 && (
+            <p className="text-xs text-slate-600">O botão libera quando o Emissor e o Responsável pela atividade tiverem assinado.</p>
+          )}
         </div>
       )}
     </div>

@@ -236,6 +236,19 @@ const erroPerigo = (aqui: string, msg: string): never => redirect(`${aqui}&erro=
 const erroPasso = (volta: string, passo: number, msg: string): never =>
   redirect(`${volta}?passo=${passo}&erro=${encodeURIComponent(msg)}`);
 
+/** Finaliza a APR: abas completas e assinatura do Emissor e do Responsável (a regra fica no banco). */
+export async function finalizarApr(formData: FormData) {
+  await requireOrg();
+  const base = formData.get("base") === "/meu" ? "/meu" : "/app";
+  const id = String(formData.get("id"));
+  const volta = voltaSegura(`${base}/apr/${id}`, "/app/apr");
+  const { supabase } = await usuario();
+  const { error } = await supabase.rpc("finalize_apr", { p_id: id });
+  if (error) return redirect(`${volta}/montar?passo=7&erro=${encodeURIComponent(error.message)}`);
+  revalidatePath(volta);
+  redirect(volta);
+}
+
 export async function removerEtapa(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/apr");

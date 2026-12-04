@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import {
   adicionarEtapa,
   editarEtapa,
-  enviarApr,
   encerrarApr,
   excluirApr,
   novaRevisaoApr,
@@ -280,7 +279,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         podeAssinar={apr.status !== "encerrada"}
         voltar={voltar}
         equipe={equipe && base === "/app"}
-        papeis={["executante", "responsavel"]}
+        papeis={["emitente", "responsavel", "executante"]}
       />
 
       {!!pts?.length && (
@@ -300,11 +299,8 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
       )}
 
       <section className="mt-6 flex flex-wrap gap-3 print:hidden">
-        {autor && ["rascunho", "reprovada"].includes(apr.status) && (
-          <form action={enviarApr}>
-            {hidden}
-            <button className="btn">Enviar para aprovação</button>
-          </form>
+        {(autor || equipe) && ["rascunho", "reprovada"].includes(apr.status) && (
+          <Link href={`${voltar}/montar?passo=7`} className="btn">Assinar e finalizar</Link>
         )}
         {(equipe || autor) && apr.status === "aprovada" && (
           <a href="#nova-revisao" className="btn-ghost">Nova revisão</a>
