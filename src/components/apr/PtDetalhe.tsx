@@ -78,6 +78,10 @@ export async function PtDetalhe({ id, base, erro }: { id: string; base: "/app" |
   const voltar = `${base}/pt/${id}`;
   const equipe = podeAprovar(org.role);
   const editavel = pt.status === "solicitada" && (equipe || pt.requested_by === user?.id);
+  // Quem libera vem do banco (0049: proprietário, administrador EHS ou permissão "Emitir e liberar PT").
+  // Sem o SQL rodado, a função não existe e o botão segue a regra antiga (equipe).
+  const podeLib = pt.status === "solicitada" ? await supabase.rpc("can_issue_permit", { p_id: pt.id }) : null;
+  const podeLiberar = podeLib ? (podeLib.error ? equipe : podeLib.data === true) : false;
   const vencida = pt.status === "liberada" && new Date(pt.valid_until) < new Date();
   const hidden = (
     <>
@@ -180,23 +184,27 @@ export async function PtDetalhe({ id, base, erro }: { id: string; base: "/app" |
         papeis={["executante", "responsavel", "vigia", "emitente"]}
       />
 
-      {equipe && (
+      {(equipe || podeLiberar) && ["solicitada", "liberada"].includes(pt.status) && (
         <section className="mt-6 flex flex-wrap items-start gap-3 print:hidden">
-          {pt.status === "solicitada" && (
+          {pt.status === "solicitada" && podeLiberar && (
             <form action={liberarPt}>
               {hidden}
               <button className="btn">Liberar PT</button>
             </form>
           )}
-          {["solicitada", "liberada"].includes(pt.status) && (
-            <form action={encerrarPt} className="flex flex-wrap gap-2">
-              {hidden}
-              <input name="notas" className="input w-64" placeholder="Observações do encerramento" />
-              <button className="btn-ghost">{pt.status === "liberada" ? "Encerrar (serviço concluído)" : "Encerrar"}</button>
-              <button name="cancelar" value="1" className="text-sm text-red-600 hover:underline">Cancelar PT</button>
-            </form>
-          )}
+          <form action={encerrarPt} className="flex flex-wrap gap-2">
+            {hidden}
+            <input name="notas" className="input w-64" placeholder={pt.status === "liberada" ? "Observações do encerramento" : "Motivo do cancelamento"} />
+            {pt.status === "liberada" && <button className="btn-ghost">Encerrar (serviço concluído)</button>}
+            <button name="cancelar" value="1" className="text-sm text-red-600 hover:underline">Cancelar PT</button>
+          </form>
         </section>
+      )}
+      {pt.status === "solicitada" && equipe && !podeLiberar && (
+        <p className="mt-3 text-xs text-slate-600 print:hidden">
+          Quem libera a PT: proprietário, administrador EHS ou quem tem a permissão “Emitir e liberar PT”
+          (o administrador concede em Administração › Permissões).
+        </p>
       )}
 
       {ver && !proxima && ["liberada", "encerrada"].includes(pt.status) && (equipe || pt.requested_by === user?.id) && (

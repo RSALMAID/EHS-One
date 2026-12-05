@@ -463,12 +463,25 @@ export async function responderChecklist(formData: FormData) {
   ok(volta);
 }
 
-/** Equipe: libera a PT. Exige checklist completo, sem "não", e todos os participantes assinados. */
+/** Função do banco ainda não criada (SQL não rodado): a tela segue a regra antiga. */
+const semFuncao = (e: { code?: string; message: string } | null) =>
+  !!e && (e.code === "PGRST202" || /could not find the function/i.test(e.message));
+
+/**
+ * Libera a PT. Quem decide é o servidor (issue_permit, 0049): checklist completo sem "Não", todos assinados,
+ * APR ligada finalizada, fim ainda não passado e permissão de quem libera, tudo com a hora do servidor.
+ */
 export async function liberarPt(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/pt");
   const id = String(formData.get("id"));
   const { supabase, user } = await usuario();
+  const { error } = await supabase.rpc("issue_permit", { p_id: id });
+  if (!semFuncao(error)) {
+    seErro(volta, error);
+    ok(volta);
+  }
+  // Regra antiga, só enquanto o SQL 0049 não foi rodado.
   const [{ data: checks }, { data: assinaturas }] = await Promise.all([
     supabase.from("permit_checks").select("answer").eq("permit_id", id),
     supabase.from("task_signatures").select("signed_at").eq("permit_id", id),
@@ -478,31 +491,38 @@ export async function liberarPt(formData: FormData) {
     erro(volta, "Há itens do checklist com “Não”. Corrija a condição antes de liberar.");
   if (!assinaturas?.length) erro(volta, "Inclua quem vai executar o serviço.");
   if (assinaturas!.some((a) => !a.signed_at)) erro(volta, "Todos os participantes precisam assinar antes da liberação.");
-  const { data, error } = await supabase
+  const { data, error: e2 } = await supabase
     .from("work_permits")
     .update({ status: "liberada", issued_by: user.id, issued_at: new Date().toISOString() })
     .eq("id", id)
     .eq("status", "solicitada")
     .select("id");
-  seErro(volta, error);
+  seErro(volta, e2);
   if (!data?.length) erro(volta, "Só a equipe de segurança libera uma PT solicitada.");
   ok(volta);
 }
 
+/** Encerra (PT liberada) ou cancela (solicitada ou liberada), pelo servidor (close_permit, 0049). */
 export async function encerrarPt(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/pt");
   const cancelar = formData.get("cancelar") === "1";
+  const id = String(formData.get("id"));
   const { supabase } = await usuario();
-  const { error } = await supabase
+  const { error } = await supabase.rpc("close_permit", { p_id: id, p_cancel: cancelar, p_notes: campo(formData, "notas") ?? "" });
+  if (!semFuncao(error)) {
+    seErro(volta, error);
+    ok(volta);
+  }
+  const { error: e2 } = await supabase
     .from("work_permits")
     .update({
       status: cancelar ? "cancelada" : "encerrada",
       closed_at: new Date().toISOString(),
       closing_notes: campo(formData, "notas"),
     })
-    .eq("id", String(formData.get("id")));
-  seErro(volta, error);
+    .eq("id", id);
+  seErro(volta, e2);
   ok(volta);
 }
 
