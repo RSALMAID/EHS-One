@@ -19,6 +19,20 @@ export async function mudarPlano(formData: FormData) {
   redirect(`${PATH}?ok=1`);
 }
 
+/** Situação da empresa (0051): teste, piloto, ativo, suspenso ou cancelado. */
+export async function mudarSituacao(formData: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_set_status", {
+    p_org: String(formData.get("org")),
+    p_status: String(formData.get("situacao")),
+    p_ate: campo(formData, "ate"),
+    p_motivo: campo(formData, "motivo"),
+  });
+  seErro(PATH, error);
+  revalidatePath("/", "layout");
+  redirect(`${PATH}?ok=1`);
+}
+
 /** Cada módulo: "plano" (segue o plano), "liberar" (extra) ou "tirar". */
 export async function salvarModulos(formData: FormData) {
   const supabase = await createClient();

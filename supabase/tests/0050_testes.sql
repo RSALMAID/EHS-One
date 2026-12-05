@@ -61,7 +61,7 @@ insert into public.workers (id, organization_id, full_name, user_id, leader_id) 
 -- Estrutura
 select pg_temp.ok(to_regclass('public.trainings') is null and to_regclass('public.contractors') is null
   and to_regclass('public.inspections') is null and to_regclass('public.work_fronts') is null, 'tabelas dos módulos retirados não existem');
-select pg_temp.ok((select count(*) from pg_tables where schemaname = 'public') = 41, '41 tabelas ficaram');
+select pg_temp.ok((select count(*) from pg_tables where schemaname = 'public') >= 41, 'as 41 tabelas da V1 ficaram (migrações depois da 0050 podem criar outras)');
 select pg_temp.ok(not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity), 'todas as tabelas com RLS');
 select pg_temp.ok((select count(*) from public.modules) = 8, 'catálogo com os 8 módulos da V1');

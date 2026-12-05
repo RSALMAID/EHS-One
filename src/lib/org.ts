@@ -12,11 +12,24 @@ export type Role =
   | "executivo"
   | "contratada";
 
+/** Situação comercial da empresa (0051). trial e piloto valem até trialEndsAt. */
+export type StatusEmpresa = "trial" | "piloto" | "ativo" | "suspenso" | "cancelado";
+
+export const NOME_STATUS: Record<StatusEmpresa | "vencido", string> = {
+  trial: "Teste",
+  piloto: "Piloto",
+  ativo: "Ativo",
+  suspenso: "Suspenso",
+  cancelado: "Cancelado",
+  vencido: "Prazo vencido",
+};
+
 export type CurrentOrg = {
   id: string;
   name: string;
   plan: string;
   trialEndsAt: string;
+  status: StatusEmpresa;
   role: Role;
   /** Ficha de trabalhador ligada a este login nesta empresa (para o Meu EHS). */
   workerId: string | null;
@@ -69,14 +82,24 @@ export const requireOrg = cache(async (): Promise<CurrentOrg> => {
   const user = await usuarioLogado();
   if (!user) redirect("/entrar");
 
-  const buscar = () =>
-    supabase
+  // Se o site for publicado antes de rodar o 0051, a coluna status ainda não existe: lê sem ela.
+  const buscar = async () => {
+    const r = await supabase
+      .from("memberships")
+      .select("role, organizations(id, name, plan, trial_ends_at, status)")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (r.error?.code !== "42703") return r;
+    return supabase
       .from("memberships")
       .select("role, organizations(id, name, plan, trial_ends_at)")
       .eq("user_id", user.id)
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
+  };
   // A ficha de trabalhador é buscada junto, em paralelo, para não somar mais uma ida ao banco.
   const buscarFichas = () => supabase.from("workers").select("id, organization_id").eq("user_id", user.id);
   const [primeira, fichas] = await Promise.all([buscar(), buscarFichas()]);
@@ -89,7 +112,7 @@ export const requireOrg = cache(async (): Promise<CurrentOrg> => {
   }
 
   const org = data?.organizations as unknown as
-    | { id: string; name: string; plan: string; trial_ends_at: string }
+    | { id: string; name: string; plan: string; trial_ends_at: string; status?: StatusEmpresa }
     | null
     | undefined;
   if (error) {
@@ -112,6 +135,7 @@ export const requireOrg = cache(async (): Promise<CurrentOrg> => {
     name: org.name,
     plan: org.plan,
     trialEndsAt: org.trial_ends_at,
+    status: org.status ?? (org.plan === "teste" ? "trial" : "ativo"),
     role: data.role as Role,
     workerId: ficha?.id ?? null,
   };
@@ -122,7 +146,18 @@ export function trialDaysLeft(trialEndsAt: string): number {
   return Math.max(0, Math.ceil(ms / 86_400_000));
 }
 
-/** Teste grátis terminou sem plano escolhido: só a tela de planos abre. */
-export function testeVencido(org: Pick<CurrentOrg, "plan" | "trialEndsAt">) {
-  return org.plan === "teste" && new Date(org.trialEndsAt).getTime() < Date.now();
+type ComSituacao = Pick<CurrentOrg, "status" | "trialEndsAt">;
+
+/** Situação efetiva (igual a org_situacao no banco): teste ou piloto fora do prazo = "vencido". */
+export function situacao(org: ComSituacao): StatusEmpresa | "vencido" {
+  if ((org.status === "trial" || org.status === "piloto") && new Date(org.trialEndsAt).getTime() < Date.now()) {
+    return "vencido";
+  }
+  return org.status;
+}
+
+/** Prazo vencido, empresa suspensa ou cancelada: só a tela do plano abre (o banco também bloqueia). */
+export function empresaBloqueada(org: ComSituacao) {
+  const s = situacao(org);
+  return s === "vencido" || s === "suspenso" || s === "cancelado";
 }

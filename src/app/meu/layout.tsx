@@ -4,7 +4,7 @@ import { AbasMeu } from "@/components/AbasMeu";
 import { BotaoSair } from "@/components/meu/BotaoSair";
 import { MeuOffline } from "@/components/meu/MeuOffline";
 import { liberado, modulosLiberados } from "@/lib/modulos";
-import { ehEquipe, requireOrg, testeVencido } from "@/lib/org";
+import { ehEquipe, empresaBloqueada, requireOrg } from "@/lib/org";
 import { LogoSimbolo } from "@/components/Logo";
 
 const ABAS = [
@@ -39,9 +39,9 @@ export default async function MeuLayout({ children }: { children: React.ReactNod
       </header>
       <main className="px-4 py-5">
         <MeuOffline />
-        {testeVencido(org) ? (
+        {empresaBloqueada(org) ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-            O período de teste da empresa terminou. Assim que a empresa escolher um plano, o Meu EHS volta a funcionar e
+            O acesso da empresa está bloqueado no momento. Assim que for liberado, o Meu EHS volta a funcionar e
             tudo o que você registrou continua aqui.
             {equipe && (
               <>
