@@ -153,7 +153,7 @@ select pg_temp.ok((select status::text from public.aprs where id = pg_temp.id('a
 select pg_temp.como(pg_temp.id('u_autor'));
 select pg_temp.falha(format($c$select public.start_apr_revision('%s', 'x', '{}'::jsonb)$c$, pg_temp.id('apr')), 'depois da entrega não há nova versão', 'aprovada');
 select pg_temp.como(pg_temp.id('u_emit'));
-select pg_temp.falha(format($c$select public.deliver_apr('%s', true, true, 'João')$c$, pg_temp.id('apr')), 'não entrega duas vezes', 'finalizada');
+select pg_temp.falha(format($c$select public.deliver_apr('%s', true, true, 'João')$c$, pg_temp.id('apr')), 'não entrega duas vezes', 'em execução');
 
 select '0043: todos os testes passaram' as resultado;
 rollback;

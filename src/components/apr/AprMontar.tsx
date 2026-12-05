@@ -7,7 +7,8 @@ import {
   CLIMA, EPIS_ESPECIFICOS, LIMITACOES, PASSOS, PERIGOS, pendencias, rotuloDe, type Blocos,
   FOTOS_BLOQUEIO_MAX,
 } from "@/lib/aprBlocos";
-import { numeroApr, podeAprovar } from "@/lib/apr";
+import { APR_EM_RASCUNHO, numeroApr, podeAprovar, STATUS_APR } from "@/lib/apr";
+import { situacaoCA } from "@/lib/epi";
 import { urlLogo } from "@/lib/logo";
 import { requireOrg } from "@/lib/org";
 import { registrarAcesso } from "@/lib/acessos";
@@ -49,6 +50,16 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
     urlLogo(supabase, org.id),
     supabase.rpc("can_finalize_apr", { p_id: id }),
   ]);
+  // EPIs do cadastro da empresa; os ligados aos riscos do PGR trazidos para a APR vêm marcados.
+  const [{ data: episEmpresa }, { data: etapasPgr }] = await Promise.all([
+    supabase.from("ppe_items").select("id, name, ca_number, ca_valid_until").eq("organization_id", org.id).eq("active", true).order("name"),
+    supabase.from("apr_steps").select("risk_id").eq("apr_id", id).not("risk_id", "is", null),
+  ]);
+  const riscosPgr = ((etapasPgr ?? []) as { risk_id: string }[]).map((e) => e.risk_id);
+  const { data: episRisco } = riscosPgr.length
+    ? await supabase.from("ppe_risks").select("ppe_item_id").in("risk_id", riscosPgr)
+    : { data: [] as { ppe_item_id: string }[] };
+  const sugeridos = new Set(((episRisco ?? []) as { ppe_item_id: string }[]).map((r) => r.ppe_item_id));
   if (!apr) notFound();
   // Sem o SQL 0047 a função não existe: o botão fica como antes e o banco decide.
   const podeFinalizar = podeFin.error ? true : podeFin.data === true;
@@ -67,7 +78,9 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
   const temEmissorEResponsavel =
     emissores.length > 0 && sigs.some((x) => x.role === "responsavel" && x.signed_at && !emissores.includes(x.worker_id));
   const voltar = `${base}/apr/${id}`;
-  const travada = ["aprovada", "encerrada"].includes(apr.status);
+  const travada = !APR_EM_RASCUNHO.includes(apr.status);
+  // Em revisão o conteúdo fica travado, mas ainda se assina e finaliza.
+  const finalizavel = !travada || apr.status === "aguardando_aprovacao";
   const geralTravado = apr.revision > 0;
   const hidden = (
     <>
@@ -120,7 +133,8 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
       <Erro mensagem={erro} />
       {travada && (
         <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Esta APR está {apr.status === "aprovada" ? "aprovada" : "encerrada"}. Para mudar, abra uma nova revisão na página da APR.
+          Esta APR está “{STATUS_APR[apr.status] ?? apr.status}”. Para mudar, volte para rascunho (se estiver em revisão) ou abra uma nova
+          versão na página da APR.
         </p>
       )}
 
@@ -283,6 +297,30 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           {hidden}
           <h2 className="font-semibold">EPI: proteção específica</h2>
           <p className="text-sm text-slate-600">Marque o que a tarefa exige, além dos EPIs básicos da área. A aba não pode ficar sem resposta.</p>
+          {!!episEmpresa?.length && (
+            <fieldset>
+              <legend className="text-xs font-semibold uppercase text-slate-500">EPIs do cadastro da empresa</legend>
+              {sugeridos.size > 0 && !b.epis?.cadastro && (
+                <p className="mt-1 text-xs text-slate-600">Já vêm marcados os EPIs ligados aos riscos do PGR desta APR. Confira antes de salvar.</p>
+              )}
+              <div className="mt-1 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {episEmpresa.map((e) => {
+                  const ca = situacaoCA(e.ca_valid_until);
+                  const marcado = b.epis?.cadastro ? b.epis.cadastro.some((c) => c.id === e.id) : sugeridos.has(e.id);
+                  return (
+                    <label key={e.id} className={chip}>
+                      <input type="checkbox" name="epi_cadastro" value={e.id} defaultChecked={marcado} className="accent-emerald-700" />
+                      <span className="min-w-0">
+                        <span className="block">{e.name}{sugeridos.has(e.id) && <span className="ml-1 text-xs text-emerald-700">(PGR)</span>}</span>
+                        <span className={`block text-xs ${ca.classe}`}>{e.ca_number ? `CA ${e.ca_number} · ` : "Sem CA · "}{ca.texto}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+          <p className="text-xs font-semibold uppercase text-slate-500">Proteção específica</p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {EPIS_ESPECIFICOS.map((e) => (
               <label key={e.id} className={chip}>
@@ -380,15 +418,15 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
             pessoas={(pessoas ?? []) as { id: string; full_name: string }[]}
             meuWorkerId={org.workerId}
             podeEditar={!travada}
-            podeAssinar={apr.status !== "encerrada"}
+            podeAssinar={!["encerrada", "cancelada", "expirada"].includes(apr.status)}
             voltar={`${voltar}/montar?passo=7`}
             equipe={podeAprovar(org.role) && base === "/app"}
             papeis={["emitente", "responsavel", "executante"]}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <Link href={`${voltar}/montar?passo=6`} className="btn-ghost">← Voltar</Link>
-            {travada ? (
-              <Link href={voltar} className="btn">Ver a APR finalizada →</Link>
+            {!finalizavel ? (
+              <Link href={voltar} className="btn">Ver a APR →</Link>
             ) : (
               <form action={finalizarApr}>
                 <input type="hidden" name="id" value={id} />
@@ -397,10 +435,10 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
               </form>
             )}
           </div>
-          {!travada && !temEmissorEResponsavel && pendenciasGerais.length === 0 && (
+          {finalizavel && !temEmissorEResponsavel && pendenciasGerais.length === 0 && (
             <p className="text-xs text-slate-600">O botão libera quando o Emissor e o Responsável pela atividade tiverem assinado.</p>
           )}
-          {!travada && temEmissorEResponsavel && !podeFinalizar && (
+          {finalizavel && temEmissorEResponsavel && !podeFinalizar && (
             <p className="text-xs text-slate-600">
               Quem finaliza: o Emissor ou o Responsável que assinaram, ou quem tem a permissão “Aprovar e finalizar APR”
               (o administrador concede em Administração › Permissões).
@@ -462,8 +500,14 @@ export function ResumoBlocos({ blocos: b }: { blocos: Blocos }) {
       {b.perigos && perigos.length === 0 && <p className="text-slate-600">Nenhum perigo marcado como presente.</p>}
       {b.epis && (
         <p>
-          <span className="text-slate-500">EPIs específicos:</span>{" "}
-          {b.epis.nenhum ? "não requer" : [...(b.epis.selecionados ?? []).map((e) => rotuloDe(EPIS_ESPECIFICOS, e)), b.epis.outros].filter(Boolean).join(", ")}
+          <span className="text-slate-500">EPIs:</span>{" "}
+          {b.epis.nenhum
+            ? "não requer"
+            : [
+                ...(b.epis.cadastro ?? []).map((e) => `${e.nome}${e.ca ? ` (CA ${e.ca})` : ""}`),
+                ...(b.epis.selecionados ?? []).map((e) => rotuloDe(EPIS_ESPECIFICOS, e)),
+                b.epis.outros,
+              ].filter(Boolean).join(", ")}
         </p>
       )}
       {b.energias && b.energias.precisa != null && (

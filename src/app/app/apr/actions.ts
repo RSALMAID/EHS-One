@@ -7,6 +7,7 @@ import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
 import { type Blocos, type FotoBloqueio, FOTO_BLOQUEIO_BYTES, FOTOS_BLOQUEIO_MAX, bloqueantes, lerBloco, lerPerigo, pendencias, PERIGOS } from "@/lib/aprBlocos";
 import { campo, seErro, traduzErro, voltaSegura } from "@/lib/form";
+import { lerMatriz } from "@/lib/matriz";
 import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
@@ -88,6 +89,8 @@ export async function criarApr(formData: FormData) {
     .single();
   seErro(base, error);
   if (modelo?.content.etapas?.length) {
+    // A APR usa a matriz da empresa (3x3, 4x4 ou 5x5): as notas do modelo ficam dentro do tamanho dela.
+    const tam = (await lerMatriz(supabase, org.id)).size;
     const { error: e2 } = await supabase.from("apr_steps").insert(
       modelo.content.etapas.map((e, i) => ({
         organization_id: org.id,
@@ -96,8 +99,8 @@ export async function criarApr(formData: FormData) {
         step: e.etapa,
         hazard: e.perigo,
         harm: e.dano,
-        severity: e.severidade,
-        probability: e.probabilidade,
+        severity: Math.min(e.severidade, tam),
+        probability: Math.min(e.probabilidade, tam),
         controls: e.controles,
       })),
     );
@@ -200,6 +203,14 @@ export async function salvarPassoApr(formData: FormData) {
     }
     blocos.energias.fotos = blocos.energias.precisa ? fotos : [];
   }
+  if (passo === 5 && blocos.epis) {
+    // EPIs do cadastro da empresa: guarda nome, CA e validade do CA no dia (o CA vencido só gera aviso).
+    const ids = formData.getAll("epi_cadastro").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+    const { data: itens } = ids.length
+      ? await supabase.from("ppe_items").select("id, name, ca_number, ca_valid_until").eq("organization_id", org.id).in("id", ids)
+      : { data: [] };
+    blocos.epis.cadastro = (itens ?? []).map((i) => ({ id: i.id, nome: i.name, ca: i.ca_number, validade: i.ca_valid_until }));
+  }
   let mudanca: Record<string, unknown> = { blocos };
   let cab = atual;
   if (passo === 1) {
@@ -273,39 +284,124 @@ export async function removerEtapa(formData: FormData) {
   ok(volta);
 }
 
+/** Envia para revisão (aguardando as assinaturas do Emissor e do Responsável). */
 export async function enviarApr(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/apr");
   const id = String(formData.get("id"));
   const { supabase } = await usuario();
+  const { error } = await supabase.rpc("enviar_apr", { p_id: id });
+  if (!semFuncao(error)) {
+    if (error) erro(volta, traduzErro(error.message));
+    ok(volta);
+  }
+  // Regra antiga, só enquanto o SQL 0057 não foi rodado.
   const { count } = await supabase.from("apr_steps").select("id", { count: "exact", head: true }).eq("apr_id", id);
   if (!count) erro(volta, "Inclua pelo menos uma etapa antes de enviar.");
-  const { data, error } = await supabase
+  const { data, error: e2 } = await supabase
     .from("aprs")
     .update({ status: "aguardando_aprovacao" })
     .eq("id", id)
     .in("status", ["rascunho", "reprovada"])
     .select("id");
-  seErro(volta, error);
+  seErro(volta, e2);
   if (!data?.length) erro(volta, "Esta APR não pode mais ser enviada.");
   ok(volta);
 }
 
-/** Aprova ou devolve. O banco confere quem pode, o que falta e grava a revisão congelada. */
-export async function revisarApr(formData: FormData) {
+/** Chama uma função do fluxo da APR (SQL 0057). */
+async function fluxo(formData: FormData, funcao: string, args: Record<string, unknown> = {}) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/apr");
-  const id = String(formData.get("id"));
-  const aprovar = formData.get("decisao") === "aprovar";
-  const notas = campo(formData, "notas");
   const { supabase } = await usuario();
-  const { error } = aprovar
-    ? await supabase.rpc("approve_apr", { p_id: id, p_notes: notas })
-    : await supabase.rpc("return_apr", { p_id: id, p_notes: notas ?? "" });
-  seErro(volta, error);
+  const { error } = await supabase.rpc(funcao, { p_id: String(formData.get("id")), ...args });
+  if (semFuncao(error)) erro(volta, "Esta ação precisa do SQL 0057 rodado no banco.");
+  if (error) erro(volta, traduzErro(error.message));
   ok(volta);
 }
 
+export async function voltarRascunhoApr(formData: FormData) {
+  await fluxo(formData, "voltar_apr_rascunho");
+}
+
+/** Inicia a execução: APR aprovada, dentro da validade e com toda a equipe assinada (a regra fica no banco). */
+export async function iniciarApr(formData: FormData) {
+  await fluxo(formData, "iniciar_apr");
+}
+
+export async function cancelarApr(formData: FormData) {
+  await fluxo(formData, "cancelar_apr", { p_motivo: campo(formData, "motivo") ?? "" });
+}
+
+/** Traz riscos do PGR para a APR: cada um vira uma etapa editável, ligada ao risco de origem. */
+export async function trazerRiscosPgr(formData: FormData) {
+  const org = await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/apr");
+  const aprId = String(formData.get("apr"));
+  const ids = formData.getAll("risco").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  if (!ids.length) erro(volta, "Marque ao menos um risco do PGR.");
+  const { supabase } = await usuario();
+  const [{ data: riscos, error }, { data: extras }, { data: tamanho }, { data: ultima }] = await Promise.all([
+    supabase
+      .from("risks")
+      .select("id, hazard, possible_harm, severity, probability, existing_controls, residual_severity, residual_probability, activities(name)")
+      .eq("organization_id", org.id)
+      .in("id", ids),
+    supabase.from("risks").select("id, additional_controls").in("id", ids),
+    supabase.from("aprs").select("matrix_size").eq("id", aprId).maybeSingle(),
+    supabase.from("apr_steps").select("position").eq("apr_id", aprId).order("position", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  seErro(volta, error);
+  const tam = (tamanho as { matrix_size?: number } | null)?.matrix_size ?? 5;
+  const adicionais = new Map(((extras ?? []) as { id: string; additional_controls: string | null }[]).map((r) => [r.id, r.additional_controls]));
+  const nota = (n: number | null) => (n ? Math.min(n, tam) : null);
+  const linhas = ((riscos ?? []) as unknown as {
+    id: string; hazard: string; possible_harm: string | null; severity: number; probability: number; existing_controls: string | null;
+    residual_severity: number | null; residual_probability: number | null; activities: { name: string } | null;
+  }[]).map((r, i) => ({
+    organization_id: org.id,
+    apr_id: aprId,
+    position: (ultima?.position ?? 0) + i + 1,
+    step: r.activities?.name ?? "Atividade do PGR",
+    hazard: r.hazard,
+    harm: r.possible_harm,
+    severity: nota(r.severity)!,
+    probability: nota(r.probability)!,
+    controls: r.existing_controls?.trim() || "Definir os controles desta etapa",
+    additional_controls: adicionais.get(r.id) ?? null,
+    residual_severity: nota(r.residual_severity),
+    residual_probability: nota(r.residual_probability),
+    risk_id: r.id,
+  }));
+  if (!linhas.length) erro(volta, "Riscos não encontrados no PGR desta empresa.");
+  let { error: e2 } = await supabase.from("apr_steps").insert(linhas);
+  if (e2 && /risk_id|schema cache/i.test(e2.message)) {
+    // Sem o SQL 0057 a etapa entra sem a ligação com o risco.
+    const semLigacao = linhas.map((l) => {
+      const c: Partial<typeof l> = { ...l };
+      delete c.risk_id;
+      return c;
+    });
+    ({ error: e2 } = await supabase.from("apr_steps").insert(semLigacao));
+  }
+  seErro(volta, e2);
+  ok(volta);
+}
+
+/** Validade da APR em horas, definida pela empresa (proprietário ou Profissional EHS). */
+export async function salvarValidadeApr(formData: FormData) {
+  const org = await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/apr");
+  const horas = Number(formData.get("horas"));
+  if (!Number.isInteger(horas) || horas < 1 || horas > 720) erro(volta, "A validade vai de 1 a 720 horas.");
+  const { supabase } = await usuario();
+  const { error } = await supabase
+    .from("apr_settings")
+    .upsert({ organization_id: org.id, validity_hours: horas, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
+  if (error && /apr_settings|schema cache/i.test(error.message)) erro(volta, "A validade da APR precisa do SQL 0057 rodado no banco.");
+  seErro(volta, error);
+  ok(volta);
+}
 
 /** Nova revisão de uma APR aprovada: quatro perguntas, motivo e etapas afetadas. */
 export async function novaRevisaoApr(formData: FormData) {
@@ -324,15 +420,6 @@ export async function novaRevisaoApr(formData: FormData) {
     p_answers: respostas,
     p_affected: formData.getAll("afetada").map(String),
   });
-  seErro(volta, error);
-  ok(volta);
-}
-
-export async function encerrarApr(formData: FormData) {
-  await requireOrg();
-  const volta = voltaSegura(formData.get("voltar"), "/app/apr");
-  const { supabase } = await usuario();
-  const { error } = await supabase.from("aprs").update({ status: "encerrada" }).eq("id", String(formData.get("id")));
   seErro(volta, error);
   ok(volta);
 }

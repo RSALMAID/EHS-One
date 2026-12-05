@@ -29,11 +29,12 @@ type Consulta = {
   versao: number;
   finalizada_em: string;
   codigo: string;
-  situacao: "vigente" | "nova_versao" | "encerrada";
+  situacao: "vigente" | "nova_versao" | "encerrada" | "cancelada" | "expirada";
+  valida_ate?: string | null;
   entregue_em: string | null;
   posto_emergencia: string | null;
   perigos: Record<string, PerigoPublico>;
-  epis: { nenhum: boolean; selecionados: string[]; outros: string | null };
+  epis: { nenhum: boolean; selecionados: string[]; outros: string | null; cadastro?: { nome: string; ca: string | null }[] };
   bloqueio: { precisa: boolean; fonte: string | null; executado: boolean };
   assinaturas: { nome: string | null; papel: string; assinada_em: string }[];
 };
@@ -47,6 +48,8 @@ const SITUACAO = {
     cor: "border-amber-300 bg-amber-50 text-amber-800",
   },
   encerrada: { texto: "Tarefa encerrada e entregue", cor: "border-slate-300 bg-slate-100 text-slate-700" },
+  cancelada: { texto: "APR cancelada: não vale para executar a tarefa.", cor: "border-red-300 bg-red-50 text-red-800" },
+  expirada: { texto: "APR expirada: a validade venceu. Não execute a tarefa com esta APR.", cor: "border-red-300 bg-red-50 text-red-800" },
 } as const;
 
 /**
@@ -98,6 +101,7 @@ export default async function ConsultaAprPage({ params }: Props) {
             <p className="mt-1 text-sm">
               Versão R{c.versao} finalizada em {dataHora(c.finalizada_em)} · código de verificação {c.codigo}
               {c.entregue_em ? ` · entregue em ${dataHora(c.entregue_em)}` : ""}
+              {c.valida_ate && c.situacao === "vigente" ? ` · válida até ${dataHora(c.valida_ate)}` : ""}
             </p>
           </div>
 
@@ -129,7 +133,11 @@ export default async function ConsultaAprPage({ params }: Props) {
               <p className="mt-1 text-slate-700">
                 {c.epis.nenhum
                   ? "Não requer além do EPI básico."
-                  : [...c.epis.selecionados.map((e) => rotuloDe(EPIS_ESPECIFICOS, e)), c.epis.outros].filter(Boolean).join("; ") || "—"}
+                  : [
+                      ...(c.epis.cadastro ?? []).map((e) => (e.ca ? `${e.nome} (CA ${e.ca})` : e.nome)),
+                      ...c.epis.selecionados.map((e) => rotuloDe(EPIS_ESPECIFICOS, e)),
+                      c.epis.outros,
+                    ].filter(Boolean).join("; ") || "—"}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm">

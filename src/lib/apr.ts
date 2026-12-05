@@ -2,11 +2,37 @@ import type { Role } from "./org";
 
 export const STATUS_APR: Record<string, string> = {
   rascunho: "Rascunho",
-  aguardando_aprovacao: "Aguardando aprovação",
-  aprovada: "Finalizada",
+  aguardando_aprovacao: "Em revisão (aguardando assinaturas)",
   reprovada: "Devolvida para ajuste",
+  aprovada: "Aprovada",
+  em_execucao: "Em execução",
   encerrada: "Encerrada",
+  cancelada: "Cancelada",
+  expirada: "Expirada",
 };
+
+/** Cor do selo de cada situação da APR. */
+export const COR_STATUS_APR: Record<string, string> = {
+  rascunho: "bg-slate-100 text-slate-700",
+  aguardando_aprovacao: "bg-amber-100 text-amber-900",
+  reprovada: "bg-amber-100 text-amber-900",
+  aprovada: "bg-emerald-100 text-emerald-800",
+  em_execucao: "bg-sky-100 text-sky-900",
+  encerrada: "bg-slate-200 text-slate-700",
+  cancelada: "bg-red-100 text-red-800",
+  expirada: "bg-red-100 text-red-800",
+};
+
+/** APR que ainda pode ser editada (o banco trava as demais). */
+export const APR_EM_RASCUNHO = ["rascunho", "reprovada"];
+/** APR que vale para executar a tarefa (e para liberar PT), se a validade não venceu. */
+export const APR_VALIDA = ["aprovada", "em_execucao"];
+
+/** Situação mostrada: aprovada ou em execução com a validade vencida já aparece como Expirada. */
+export function situacaoApr(status: string, validaAte?: string | null) {
+  if (APR_VALIDA.includes(status) && validaAte && new Date(validaAte).getTime() <= Date.now()) return "expirada";
+  return status;
+}
 
 /** Situação de cada etapa da APR (0038). */
 export const VALIDACAO_ETAPA: Record<string, { rotulo: string; cor: string }> = {

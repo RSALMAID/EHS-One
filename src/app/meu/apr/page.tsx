@@ -2,6 +2,7 @@ import Link from "next/link";
 import { NovaApr, NovaPt } from "@/components/apr/Formularios";
 import { Erro } from "@/components/Erro";
 import { numeroApr, numeroPt, STATUS_APR, STATUS_PT, TIPOS_PT } from "@/lib/apr";
+import { aprsValidas } from "@/lib/aprFluxo";
 import { requireOrg } from "@/lib/org";
 import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
@@ -14,12 +15,14 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
   const org = await requireOrg();
   const supabase = await createClient();
   const [{ data: aprs }, { data: pts }, { data: pendentes }, setores] = await Promise.all([
-    supabase.from("aprs").select("id, number, title, status").eq("organization_id", org.id).neq("status", "encerrada").order("number", { ascending: false }).limit(30),
+    supabase.from("aprs").select("id, number, title, status").eq("organization_id", org.id).neq("status", "encerrada").order("number", { ascending: false }).limit(40),
     supabase.from("work_permits").select("id, number, kind, status").eq("organization_id", org.id).in("status", ["solicitada", "liberada"]).order("number", { ascending: false }).limit(30),
     supabase.from("task_signatures").select("id").eq("worker_id", org.workerId ?? "").is("signed_at", null),
     opcoesSetor(org.id),
   ]);
-  const aprovadas = (aprs ?? []).filter((a) => a.status === "aprovada");
+  // Terminadas (cancelada/expirada, SQL 0057) saem da lista em aberto.
+  const abertas = (aprs ?? []).filter((a) => !["cancelada", "expirada"].includes(a.status)).slice(0, 30);
+  const aprovadas = (await aprsValidas(supabase, org.id)).data;
 
   return (
     <div>
@@ -37,7 +40,7 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
 
       <h2 className="mt-5 font-semibold">Minhas APRs</h2>
       <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm text-sm">
-        {(aprs ?? []).map((a) => (
+        {abertas.map((a) => (
           <li key={a.id}>
             <Link href={`/meu/apr/${a.id}`} className="block px-4 py-3 active:bg-slate-50">
               <span className="font-medium">{numeroApr(a.number)} · {a.title}</span>
@@ -45,7 +48,7 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
             </Link>
           </li>
         ))}
-        {!aprs?.length && <li className="px-4 py-4 text-center text-slate-500">Nenhuma APR em aberto.</li>}
+        {!abertas.length && <li className="px-4 py-4 text-center text-slate-500">Nenhuma APR em aberto.</li>}
       </ul>
 
       <h2 className="mt-5 font-semibold">Minhas PTs</h2>
