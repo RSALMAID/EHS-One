@@ -2,6 +2,7 @@ import {
   BriefcaseBusiness,
   Building2,
   ChartColumn,
+  ClipboardCheck,
   CreditCard,
   FileKey,
   FileWarning,
@@ -22,7 +23,7 @@ export type NavItem = { label: string; href?: string; phase: "MVP" | "V2" | "Pre
  *  `admin`: só aparece para quem tem perfil administrador. */
 export type NavGroup = { title: string; items: NavItem[]; oculto?: boolean; admin?: boolean };
 
-// Módulos da V1 comercial: PGR, APR, PT, EPI, Eventos, Plano de ação, Indicadores e Administração.
+// Módulos da V1 comercial: PGR, APR, PT, Checklists, EPI, Eventos, Plano de ação, Indicadores e Administração.
 export const NAV: NavGroup[] = [
   {
     title: "Início",
@@ -57,6 +58,7 @@ export const NAV: NavGroup[] = [
     title: "Operação",
     items: [
       { label: "EPI", href: "/app/epi", phase: "MVP", module: "epi", icon: HardHat },
+      { label: "Checklists digitais", href: "/app/inspecoes", phase: "MVP", module: "inspecoes", icon: ClipboardCheck },
       { label: "APR digital", href: "/app/apr", phase: "MVP", module: "apr_pt", icon: FileWarning },
       { label: "Permissão de trabalho", href: "/app/pt", phase: "MVP", module: "apr_pt", icon: FileKey },
       { label: "Eventos e desvios", href: "/app/eventos", phase: "MVP", module: "eventos", icon: Siren },
@@ -95,6 +97,7 @@ export function gruposDaBusca(admin: boolean) {
 export const NOVOS: { label: string; href: string; module?: string; icon: LucideIcon }[] = [
   { label: "Registrar evento ou desvio", href: "/app/eventos#novo", module: "eventos", icon: Siren },
   { label: "Novo plano de ação", href: "/app/acoes#novo", module: "acoes", icon: ListChecks },
+  { label: "Novo checklist", href: "/app/inspecoes#novo", module: "inspecoes", icon: ClipboardCheck },
   { label: "Nova APR", href: "/app/apr#novo", module: "apr_pt", icon: FileWarning },
   { label: "Nova permissão de trabalho", href: "/app/pt#novo", module: "apr_pt", icon: FileKey },
   { label: "Novo trabalhador", href: "/app/equipe?novo=1#novo", icon: Users },

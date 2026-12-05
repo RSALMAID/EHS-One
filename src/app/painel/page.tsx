@@ -130,6 +130,14 @@ export default async function PainelPage({ searchParams }: Props) {
           detalhe={`${d.acoes.atrasadas} atrasada(s) · ${d.acoes.concluidasNoAno} concluída(s) no ano · empresa toda`}
           alerta={d.acoes.atrasadas > 0}
         />
+        {d.inspecoes && (
+          <Kpi
+            titulo="Atendimento dos checklists"
+            valor={d.inspecoes.atendimento === null ? "—" : `${d.inspecoes.atendimento}%`}
+            detalhe={`${d.inspecoes.concluidas} concluído(s) · ${d.inspecoes.naoConformidades} “Não”`}
+            serie={d.inspecoes.atendimentoMes.slice(0, ate)}
+          />
+        )}
       </section>
       <div className="mt-5 grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">

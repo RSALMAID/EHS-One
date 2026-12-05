@@ -4,10 +4,10 @@ export type Plano = { code: string; name: string; description: string | null; pr
 export type Modulo = { code: string; name: string; sort: number };
 
 /**
- * Módulos vendidos na V1 comercial. Os demais (saúde, treinamentos, DDS, CIPA, inspeções, terceiros…)
+ * Módulos vendidos na V1 comercial. Os demais (saúde, treinamentos, DDS, CIPA, terceiros…)
  * foram retirados do sistema e não aparecem nos planos, mesmo que ainda existam no banco.
  */
-export const MODULOS_V1 = ["cadastros", "pgr", "acoes", "epi", "eventos", "analise_causas", "apr_pt", "dashboard"];
+export const MODULOS_V1 = ["cadastros", "pgr", "acoes", "epi", "eventos", "analise_causas", "apr_pt", "inspecoes", "dashboard"];
 
 /** Catálogo: planos, módulos da V1 e quais módulos cada plano inclui. */
 export async function catalogo() {

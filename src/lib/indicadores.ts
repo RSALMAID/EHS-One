@@ -18,13 +18,19 @@ type Rpc = {
   meses: { mes: number; eventos: number; desvios: number; comLesao: number; comAfastamento: number; dias: number }[];
   porTipo: Record<string, number> | null;
   acoes: { abertas: number; atrasadas: number; concluidasNoAno: number };
+  /** Só vem com o módulo Checklists digitais ligado e a 0053 no banco. */
+  inspecoes?: { concluidas: number; conformes: number; naoConformidades: number; porMes: [number, number][] } | null;
 };
+
+/** % de atendimento = Sim ÷ (Sim + Não); sem respostas aplicáveis, null. */
+const atendimento = (sim: number, nao: number) => (sim + nao ? Math.round((sim / (sim + nao)) * 100) : null);
 
 /**
  * Tudo o que o Painel mostra para um ano, com filtro opcional de unidade ou setor.
  * Usa a função do banco painel_indicadores (0021), que também atende o perfil Executivo.
  * Se o banco ainda não tem a 0021, cai nas consultas diretas (sem filtro).
- * Na V1 o painel não usa HHT, inspeções nem DDS (módulos retirados).
+ * Na V1 o painel não usa HHT nem DDS (módulos retirados). Checklists (0053) vêm de consulta direta,
+ * só com o módulo ligado: o banco esconde os dados sem o módulo, e o perfil Executivo não os vê.
  */
 export async function indicadores(orgId: string, ano: number, filtro: FiltroPainel = {}) {
   const supabase = await createClient();
@@ -34,7 +40,10 @@ export async function indicadores(orgId: string, ano: number, filtro: FiltroPain
     p_unidade: filtro.unidade || null,
     p_setor: filtro.setor || null,
   });
-  if (!error && data) return montar(data as Rpc);
+  if (!error && data) {
+    const r = montar(data as Rpc);
+    return { ...r, inspecoes: r.inspecoes ?? (await checklistsDireto(orgId, ano, filtro)) };
+  }
   if (error && !["PGRST202", "42883"].includes(error.code ?? "")) {
     console.error("painel_indicadores falhou:", error);
   }
@@ -59,7 +68,16 @@ function montar(r: Rpc) {
     comAfastamento: m.comAfastamento,
     dias: m.dias,
   }));
-  return { meses, total: totais(meses), porTipo: r.porTipo ?? {}, acoes: r.acoes };
+  const i = r.inspecoes;
+  const inspecoes = i
+    ? {
+        concluidas: i.concluidas,
+        naoConformidades: i.naoConformidades,
+        atendimento: atendimento(i.conformes, i.naoConformidades),
+        atendimentoMes: i.porMes.map(([sim, nao]) => atendimento(sim, nao)),
+      }
+    : null;
+  return { meses, total: totais(meses), porTipo: r.porTipo ?? {}, acoes: r.acoes, inspecoes };
 }
 
 export type Indicadores = Awaited<ReturnType<typeof indicadores>>;
@@ -111,5 +129,49 @@ async function indicadoresDireto(orgId: string, ano: number) {
     concluidasNoAno: lista.filter((a) => a.status === "concluida" && a.closed_at?.startsWith(String(ano))).length,
   };
 
-  return { meses, total: totais(meses), porTipo, acoes: acoesResumo };
+  return { meses, total: totais(meses), porTipo, acoes: acoesResumo, inspecoes: null };
+}
+
+/**
+ * Checklists do ano: concluídos e % de atendimento (Sim ÷ (Sim + Não)), total e por mês.
+ * Consulta direta com a RLS: sem o módulo, sem a 0053 ou sem acesso, devolve null (o cartão some).
+ */
+async function checklistsDireto(orgId: string, ano: number, filtro: FiltroPainel) {
+  const supabase = await createClient();
+  let setores: string[] | null = null;
+  if (filtro.setor) setores = [filtro.setor];
+  else if (filtro.unidade) {
+    const { data } = await supabase.from("sectors").select("id").eq("organization_id", orgId).eq("unit_id", filtro.unidade);
+    setores = (data ?? []).map((x) => x.id);
+  }
+  let q = supabase
+    .from("inspections")
+    .select("status, inspected_on, inspection_answers(answer)")
+    .eq("organization_id", orgId)
+    .gte("inspected_on", `${ano}-01-01`)
+    .lt("inspected_on", `${ano + 1}-01-01`);
+  if (setores) q = q.in("sector_id", setores.length ? setores : ["00000000-0000-0000-0000-000000000000"]);
+  const { data, error } = await q;
+  if (error || !data?.length) return null;
+  const porMes = MESES.map(() => [0, 0]);
+  let sim = 0;
+  let nao = 0;
+  for (const i of data) {
+    const m = Number(i.inspected_on.slice(5, 7)) - 1;
+    for (const a of (i.inspection_answers as { answer: string | null }[]) ?? []) {
+      if (a.answer === "conforme") {
+        sim++;
+        porMes[m][0]++;
+      } else if (a.answer === "nao_conforme") {
+        nao++;
+        porMes[m][1]++;
+      }
+    }
+  }
+  return {
+    concluidas: data.filter((i) => i.status === "concluida").length,
+    naoConformidades: nao,
+    atendimento: atendimento(sim, nao),
+    atendimentoMes: porMes.map(([s, n]) => atendimento(s, n)),
+  };
 }

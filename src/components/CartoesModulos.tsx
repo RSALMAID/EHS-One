@@ -13,6 +13,7 @@ const DESCRICAO: Record<string, string> = {
   "/app/trabalhadores": "Cadastro, vínculo, líder e convite",
   "/app/pgr": "Inventário de riscos e plano de ação do PGR",
   "/app/epi": "Estoque, CA e fichas de entrega",
+  "/app/inspecoes": "Checklists com foto e assinatura; cada “Não” vira desvio",
   "/app/apr": "Análise preliminar de risco com assinatura",
   "/app/pt": "Permissão de trabalho por tipo, com checklist da NR",
   "/app/eventos": "Acidentes, quase acidentes, desvios e investigação",
