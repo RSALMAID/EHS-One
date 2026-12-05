@@ -47,7 +47,7 @@ export async function editar(formData: FormData) {
   redirect(`${PATH}?ok=${encodeURIComponent("Alterações salvas.")}`);
 }
 
-/** Desliga (ou reativa) o trabalhador. Nada é apagado: o histórico de EPI, treinamentos e exames fica guardado. */
+/** Desliga (ou reativa) o trabalhador. Nada é apagado: o histórico de EPI, APR, PT e eventos fica guardado. */
 export async function mudarSituacao(formData: FormData) {
   const org = await requireOrg();
   const id = String(formData.get("id"));

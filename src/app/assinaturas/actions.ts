@@ -7,9 +7,9 @@ import { voltaSegura } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
-const TIPOS = ["tarefa", "epi", "treinamento"];
+const TIPOS = ["tarefa", "epi"];
 
-/** Grava a assinatura desenhada de um registro (APR/PT, entrega de EPI, presença em treinamento). */
+/** Grava a assinatura desenhada de um registro (APR/PT e entrega de EPI). */
 export async function assinarRegistro(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/meu");

@@ -3,7 +3,13 @@ import { createClient } from "./supabase/server";
 export type Plano = { code: string; name: string; description: string | null; price_label: string | null; sort: number; listed: boolean };
 export type Modulo = { code: string; name: string; sort: number };
 
-/** Catálogo: planos, módulos e quais módulos cada plano inclui. */
+/**
+ * Módulos vendidos na V1 comercial. Os demais (saúde, treinamentos, DDS, CIPA, inspeções, terceiros…)
+ * foram retirados do sistema e não aparecem nos planos, mesmo que ainda existam no banco.
+ */
+export const MODULOS_V1 = ["cadastros", "pgr", "acoes", "epi", "eventos", "analise_causas", "apr_pt", "dashboard"];
+
+/** Catálogo: planos, módulos da V1 e quais módulos cada plano inclui. */
 export async function catalogo() {
   const supabase = await createClient();
   const [{ data: planos }, { data: modulos }, { data: pm }] = await Promise.all([
@@ -14,7 +20,7 @@ export async function catalogo() {
   const inclui = new Set((pm ?? []).map((x) => `${x.plan}|${x.module_code}`));
   return {
     planos: (planos ?? []) as Plano[],
-    modulos: (modulos ?? []) as Modulo[],
+    modulos: ((modulos ?? []) as Modulo[]).filter((m) => MODULOS_V1.includes(m.code)),
     inclui: (plano: string, modulo: string) => inclui.has(`${plano}|${modulo}`),
   };
 }

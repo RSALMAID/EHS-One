@@ -15,7 +15,7 @@ export function AssinarRegistro({
   presencial = false,
   nome,
 }: {
-  tipo: "tarefa" | "epi" | "treinamento";
+  tipo: "tarefa" | "epi";
   id: string;
   voltar: string;
   declaracao: string;
