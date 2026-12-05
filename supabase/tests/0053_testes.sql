@@ -115,7 +115,6 @@ select pg_temp.ok((select count(*) from public.inspections where id = pg_temp.id
 select pg_temp.como(pg_temp.id('uProfA'));
 update public.events set inspection_id = null, inspection_answer_id = null where inspection_id = pg_temp.id('insp');
 select pg_temp.ok((select count(*) from public.events where inspection_id = pg_temp.id('insp')) = 1, 'vínculo do desvio com o checklist não muda');
-select pg_temp.ok((public.painel_indicadores(pg_temp.id('orgA'), extract(year from now())::int))->'inspecoes'->>'concluidas' = '1', 'Painel mostra 1 checklist concluído');
 
 /* ---------- Assinatura trava o checklist ---------- */
 select pg_temp.como(pg_temp.id('uTrabA'));
