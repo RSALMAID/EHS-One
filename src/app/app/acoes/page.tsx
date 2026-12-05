@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Erro } from "@/components/Erro";
-import { encerrada, numero, ORIGENS, STATUS_PLANO } from "@/lib/acoes";
+import { encerrada, numero, ORIGENS, ORIGENS_V1, STATUS_PLANO } from "@/lib/acoes";
 import { dataBR, hoje } from "@/lib/datas";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -41,8 +41,8 @@ export default async function PlanosPage({ searchParams }: Props) {
     <div>
       <h1 className="titulo">Plano de ação</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Cada plano reúne as ações de um assunto. As ações criadas no PGR, EPI e eventos entram
-        sozinhas no plano da sua origem.
+        Cada plano reúne as ações de um assunto. As ações nascem de eventos, checklists e do inventário de riscos (PGR) e
+        entram sozinhas no plano da sua origem. O plano fecha sozinho quando todas as ações terminam.
       </p>
       <div className="mt-3 flex flex-wrap gap-3 text-sm">
         <Link href="/app/acoes/todas" className="btn-ghost">Todas as ações</Link>
@@ -60,8 +60,8 @@ export default async function PlanosPage({ searchParams }: Props) {
         </label>
         <label className="text-sm">
           Origem
-          <select name="origem" defaultValue="outro" className="input mt-1">
-            {Object.entries(ORIGENS).map(([v, l]) => (
+          <select name="origem" defaultValue="pgr" className="input mt-1">
+            {Object.entries(ORIGENS_V1).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
           </select>

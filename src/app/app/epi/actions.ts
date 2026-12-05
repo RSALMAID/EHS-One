@@ -194,23 +194,6 @@ export async function excluirEntrega(formData: FormData) {
   revalidatePath(PATH, "layout");
 }
 
-/** Abre uma ação na Central de Ações a partir de uma pendência de EPI. */
-export async function criarAcaoEpi(formData: FormData) {
-  const org = await requireOrg();
-  const supabase = await createClient();
-  const { error } = await supabase.from("actions").insert({
-    organization_id: org.id,
-    origin: "vencimento",
-    origin_ref: campo(formData, "item"),
-    problem: String(formData.get("problema")),
-    action: String(formData.get("acao")),
-    due_date: campo(formData, "prazo"),
-  });
-  seErro(`${PATH}/pendencias`, error);
-  revalidatePath("/app/acoes");
-  redirect("/app/acoes");
-}
-
 /** Copia EPIs da Biblioteca EHS One para o cadastro da empresa (sem CA: cada empresa informa o seu). */
 export async function adicionarEpisDaBiblioteca(formData: FormData) {
   const org = await requireOrg();

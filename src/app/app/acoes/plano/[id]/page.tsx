@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AcaoCard, CAMPOS_ACAO, type AcaoLinha } from "@/components/AcaoCard";
 import { Erro } from "@/components/Erro";
-import { numero, ORIGENS, STATUS_PLANO } from "@/lib/acoes";
+import { historicoPrazos, lerFluxoAcoes } from "@/lib/acaoFluxo";
+import { encerrada, numero, ORIGENS, STATUS_PLANO } from "@/lib/acoes";
 import { evidenciasDe } from "@/lib/evidencias";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -25,7 +26,11 @@ export default async function PlanoPage({ params, searchParams }: Props) {
   ]);
   if (!p) notFound();
   const acoes = (acoesData ?? []) as unknown as AcaoLinha[];
-  const evidencias = await evidenciasDe(acoes.map((a) => a.id));
+  const ids = acoes.map((a) => a.id);
+  const [evidencias, fluxo, prazos] = await Promise.all([evidenciasDe(ids), lerFluxoAcoes(supabase, ids), historicoPrazos(supabase, ids)]);
+  const feitas = acoes.filter((a) => encerrada(a.status)).length;
+  const pct = acoes.length ? Math.round((feitas / acoes.length) * 100) : 0;
+  const podeReabrir = ["proprietario", "admin_ehs"].includes(org.role);
   const voltar = `/app/acoes/plano/${id}`;
 
   const SelectPessoa = ({ name, value }: { name: string; value?: string | null }) => (
@@ -43,7 +48,13 @@ export default async function PlanoPage({ params, searchParams }: Props) {
       <h1 className="mt-3 text-2xl font-bold">
         Plano {numero(p.number)} · {p.title}
       </h1>
-      <p className="text-sm text-slate-600">Origem: {ORIGENS[p.origin]}</p>
+      <p className="text-sm text-slate-600">
+        Origem: {ORIGENS[p.origin]} · {STATUS_PLANO[p.status]} · {feitas} de {acoes.length} ações encerradas ({pct}%)
+      </p>
+      <div className="mt-2 h-2 rounded bg-slate-100">
+        <div className="h-2 rounded bg-emerald-600" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="mt-1 text-xs text-slate-500">A situação do plano é calculada pelas ações: ele fecha sozinho quando todas terminam.</p>
       <Erro mensagem={erro} />
 
       <details className="mt-4 rounded-xl border border-slate-200 bg-white shadow-sm p-4">
@@ -65,14 +76,6 @@ export default async function PlanoPage({ params, searchParams }: Props) {
           <label className="text-sm">
             Prazo final
             <input name="prazo" type="date" defaultValue={p.due_date ?? ""} className="input mt-1" />
-          </label>
-          <label className="text-sm">
-            Situação
-            <select name="status" defaultValue={p.status} className="input mt-1">
-              {Object.entries(STATUS_PLANO).map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
-              ))}
-            </select>
           </label>
           <div className="flex items-end">
             <button className="btn">Salvar plano</button>
@@ -100,7 +103,7 @@ export default async function PlanoPage({ params, searchParams }: Props) {
           <input name="prazo" type="date" className="input mt-1" />
         </label>
         <label className="text-sm sm:col-span-2">
-          Evidência esperada (opcional)
+          Evidência esperada (a evidência é obrigatória para concluir)
           <input name="evidencia" className="input mt-1" placeholder="Foto da proteção instalada" />
         </label>
         <div>
@@ -110,7 +113,15 @@ export default async function PlanoPage({ params, searchParams }: Props) {
 
       <ul className="mt-6 space-y-2">
         {acoes.map((a) => (
-          <AcaoCard key={a.id} a={a} voltar={voltar} evidencias={evidencias.filter((e) => e.action_id === a.id)} />
+          <AcaoCard
+            key={a.id}
+            a={a}
+            voltar={voltar}
+            fx={fluxo?.get(a.id)}
+            prazos={prazos.filter((m) => m.action_id === a.id)}
+            podeReabrir={podeReabrir}
+            evidencias={evidencias.filter((e) => e.action_id === a.id)}
+          />
         ))}
         {!acoes.length && (
           <li className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">

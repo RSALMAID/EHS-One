@@ -70,8 +70,8 @@ begin
   insert into public.risks (organization_id, activity_id, risk_type, hazard, probability, severity)
     values (org, ac, 'acidente', 'Perigo Demo', 2, 2) returning id into ri;
   insert into public.risk_job_roles (organization_id, risk_id, job_role_id) values (org, ri, jr);
-  insert into public.action_plans (organization_id, title) values (org, 'Plano Demo') returning id into ap;
-  insert into public.actions (organization_id, plan_id, problem, action) values (org, ap, 'Problema Demo', 'Ação Demo') returning id into act;
+  insert into public.action_plans (organization_id, title, origin) values (org, 'Plano Demo', 'pgr') returning id into ap;
+  insert into public.actions (organization_id, plan_id, origin, problem, action) values (org, ap, 'pgr', 'Problema Demo', 'Ação Demo') returning id into act;
   insert into public.action_evidences (organization_id, action_id, note) values (org, act, 'Evidência Demo');
   insert into public.ppe_items (organization_id, name, stock) values (org, 'Luva Demo', 10) returning id into pi;
   insert into public.ppe_job_roles (organization_id, ppe_item_id, job_role_id) values (org, pi, jr);
