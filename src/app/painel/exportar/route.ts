@@ -38,13 +38,13 @@ export async function GET(req: NextRequest) {
   if (tipo === "eventos") {
     const { data } = await supabase
       .from("events")
-      .select("number, kind, status, occurred_at, location, description, lost_days, debited_days, cat_number, sectors(name)")
+      .select("number, kind, status, occurred_at, location, description, lost_days, debited_days, sectors(name)")
       .eq("organization_id", org.id)
       .gte("occurred_at", `${ano}-01-01`)
       .lt("occurred_at", `${ano + 1}-01-01`)
       .order("occurred_at");
     linhas = [
-      ["Número", "Data", "Tipo", "Situação", "Setor", "Local", "Descrição", "Dias perdidos", "Dias debitados", "CAT"],
+      ["Número", "Data", "Tipo", "Situação", "Setor", "Local", "Descrição", "Dias perdidos", "Dias debitados"],
       ...((data ?? []) as unknown as {
         number: number;
         kind: string;
@@ -54,7 +54,6 @@ export async function GET(req: NextRequest) {
         description: string;
         lost_days: number | null;
         debited_days: number | null;
-        cat_number: string | null;
         sectors: { name: string } | null;
       }[]).map((e) => [
         `E-${String(e.number).padStart(4, "0")}`,
@@ -66,7 +65,6 @@ export async function GET(req: NextRequest) {
         e.description,
         e.lost_days,
         e.debited_days,
-        e.cat_number,
       ]),
     ];
   } else if (tipo === "acoes") {

@@ -44,3 +44,23 @@ export const CATEGORIAS_6M: Record<string, string> = {
 export function numeroEvento(n: number) {
   return `E-${String(n).padStart(4, "0")}`;
 }
+
+export const COR_STATUS_EVENTO: Record<string, string> = {
+  relatado: "bg-amber-100 text-amber-900",
+  em_analise: "bg-sky-100 text-sky-900",
+  em_investigacao: "bg-indigo-100 text-indigo-900",
+  concluido: "bg-emerald-600 text-white",
+  cancelado: "bg-red-100 text-red-800",
+};
+
+export const EVENTO_ABERTO = ["relatado", "em_analise", "em_investigacao"];
+
+/** Tipos que só concluem com investigação concluída, causa raiz e todas as ações concluídas (SQL 0059). */
+export const EVENTO_INVESTIGA = ["acidente_com_afastamento", "acidente_sem_afastamento", "primeiros_socorros", "incidente"];
+
+/** Prazo de investigação em dias (igual ao banco, SQL 0059). */
+export function prazoInvestigacaoDias(kind: string, severidade: number | null, tamanho: number) {
+  if (kind === "acidente_com_afastamento" || (severidade && severidade >= tamanho)) return 7;
+  if (["acidente_sem_afastamento", "primeiros_socorros", "incidente", "ambiental"].includes(kind)) return 15;
+  return 30;
+}

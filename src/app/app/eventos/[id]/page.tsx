@@ -1,20 +1,30 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Erro } from "@/components/Erro";
-import { MatrizRisco } from "@/components/MatrizRisco";
+import { MatrizRisco, NivelFaixa } from "@/components/MatrizRisco";
 import { numero } from "@/lib/acoes";
 import { numeroInspecao } from "@/lib/inspecao";
-import { CATEGORIAS_6M, METODOS, numeroEvento, STATUS_EVENTO, TIPOS_EVENTO } from "@/lib/eventos";
+import { matrizDaApr } from "@/lib/aprFluxo";
+import { numeroApr, numeroPt, TIPOS_PT } from "@/lib/apr";
+import { atrasado, lerFluxoEventos, relatorDoEvento } from "@/lib/eventoFluxo";
+import {
+  CATEGORIAS_6M, COR_STATUS_EVENTO, EVENTO_ABERTO, EVENTO_INVESTIGA, METODOS, numeroEvento, STATUS_EVENTO, TIPOS_EVENTO,
+} from "@/lib/eventos";
 import { requireOrg } from "@/lib/org";
-import { NivelBadge, PROBABILIDADE, SEVERIDADE, TIPOS_RISCO } from "@/lib/risco";
+import { TIPOS_RISCO } from "@/lib/risco";
 import { opcoesSetor } from "@/lib/setores";
 import { registrarAcesso } from "@/lib/acessos";
 import { createClient } from "@/lib/supabase/server";
 import {
   adicionarCausa,
   alternarRaiz,
+  analisarEvento,
   anexarFotos,
+  cancelarEvento,
+  concluirEvento,
   criarAcaoEvento,
+  investigarEvento,
+  reabrirEvento,
   removerCausa,
   salvarEvento,
   salvarInvestigacao,
@@ -33,6 +43,22 @@ type Causa = {
 };
 
 const ACIDENTE = ["acidente_com_afastamento", "acidente_sem_afastamento", "primeiros_socorros"];
+const COLUNAS =
+  "id, number, kind, status, occurred_at, sector_id, location, description, immediate_action, hide_reporter, severity, probability, " +
+  "potential_level, risk_type, injured_worker_id, lost_days, debited_days, env_aspect, closed_at, latitude, longitude, location_accuracy, " +
+  "reported_kind, reported_description, reported_risk_type, origin, equipment_tag, validated_kind, validated_at, validation_reason, inspection_id";
+type Evento = {
+  id: string; number: number; kind: string; status: string; occurred_at: string; sector_id: string | null; location: string | null;
+  description: string; immediate_action: string | null; hide_reporter: boolean; severity: number | null; probability: number | null;
+  potential_level: number | null; risk_type: string | null; injured_worker_id: string | null; lost_days: number | null;
+  debited_days: number | null; env_aspect: string | null; closed_at: string | null; latitude: number | null; longitude: number | null;
+  location_accuracy: number | null; reported_kind: string; reported_description: string | null; reported_risk_type: string | null;
+  origin: string; equipment_tag: string | null; validated_kind: string | null; validated_at: string | null;
+  validation_reason: string | null; inspection_id: string | null;
+};
+const STATUS_ACAO: Record<string, string> = {
+  aberta: "Aberta", em_andamento: "Em andamento", aguardando_validacao: "Aguardando validação", concluida: "Concluída", cancelada: "Cancelada",
+};
 const AMBIENTAL = ["ambiental", "desvio_ambiental"];
 
 function paraInput(iso: string) {
@@ -43,8 +69,32 @@ export default async function EventoPage({ params, searchParams }: Props) {
   const [{ id }, { erro }] = await Promise.all([params, searchParams]);
   const org = await requireOrg();
   const supabase = await createClient();
-  const { data: e } = await supabase.from("events").select("*").eq("id", id).maybeSingle();
-  if (!e) notFound();
+  // Colunas listadas uma a uma: quem relatou, lesão e CAT não são lidos (SQL 0059, LGPD básico).
+  const { data: lido } = await supabase.from("events").select(COLUNAS).eq("id", id).maybeSingle();
+  if (!lido) notFound();
+  const e = lido as unknown as Evento;
+  const [fluxos, relator, { data: acoesEv }] = await Promise.all([
+    lerFluxoEventos(supabase, [id]),
+    relatorDoEvento(supabase, id),
+    supabase.from("actions").select("id, number, action, status, due_date").eq("origin", "ocorrencia").eq("origin_ref", id).order("number"),
+  ]);
+  const fx = fluxos?.get(id) ?? null;
+  const matriz = await matrizDaApr(supabase, org.id, fx?.matrix_size ?? 5);
+  const SEVERIDADE = ["", ...matriz.severity_labels.map((l, i) => `${i + 1} · ${l}`)];
+  const PROBABILIDADE = ["", ...matriz.probability_labels.map((l, i) => `${i + 1} · ${l}`)];
+  const notas = Array.from({ length: matriz.size }, (_, i) => i + 1);
+  const travado = !EVENTO_ABERTO.includes(e.status);
+  const gestao = ["proprietario", "admin_ehs", "gestor"].includes(org.role);
+  const podeReabrir = ["proprietario", "admin_ehs"].includes(org.role);
+  const investiga = EVENTO_INVESTIGA.includes(e.kind);
+  const { data: falta } = fx && !travado ? await supabase.rpc("evento_falta_concluir", { p_id: id, p_notes: null }) : { data: null };
+  const [{ data: pts }, { data: aprs }, { data: riscos }] = fx
+    ? await Promise.all([
+        supabase.from("work_permits").select("id, number, kind").eq("organization_id", org.id).order("number", { ascending: false }).limit(200),
+        supabase.from("aprs").select("id, number, title").eq("organization_id", org.id).order("number", { ascending: false }).limit(200),
+        supabase.from("risks").select("id, hazard").eq("organization_id", org.id).order("hazard").limit(300),
+      ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
   const [setores, { data: trabalhadores }, { data: arquivos }, { data: inv }, { data: causasData }, { data: plano }] =
     await Promise.all([
       opcoesSetor(org.id),
@@ -118,8 +168,9 @@ export default async function EventoPage({ params, searchParams }: Props) {
         {numeroEvento(e.number)} · {TIPOS_EVENTO[e.kind].nome}
       </h1>
       <p className="text-sm text-slate-600">
-        {STATUS_EVENTO[e.status]} · entra nas taxas: {TIPOS_EVENTO[e.kind].taxa}
-        {e.hide_reporter ? " · relator pediu para não mostrar o nome" : ""}
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${COR_STATUS_EVENTO[e.status] ?? ""}`}>{STATUS_EVENTO[e.status]}</span>
+        {" "}· entra nas taxas: {TIPOS_EVENTO[e.kind].taxa}
+        {relator ? ` · relatado por: ${relator}` : e.hide_reporter ? " · relator pediu para não mostrar o nome" : ""}
         {plano && (
           <>
             {" · "}
@@ -127,7 +178,77 @@ export default async function EventoPage({ params, searchParams }: Props) {
           </>
         )}
       </p>
+      {fx?.investigation_due && !travado && (
+        <p className={`mt-1 text-sm ${atrasado(e.status, fx.investigation_due) ? "font-semibold text-red-700" : "text-slate-600"}`}>
+          {atrasado(e.status, fx.investigation_due) ? "Investigação atrasada. Prazo era " : "Prazo da investigação: "}
+          {fx.investigation_due.split("-").reverse().join("/")}
+        </p>
+      )}
+      {e.status === "concluido" && (
+        <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          Concluído em {e.closed_at ? new Date(e.closed_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—"}
+          {fx?.closing_notes ? `: ${fx.closing_notes}` : ""}. O registro está travado; para mudar, reabra.
+        </p>
+      )}
+      {e.status === "cancelado" && (
+        <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">Cancelado{fx?.cancel_reason ? `: ${fx.cancel_reason}` : ""}.</p>
+      )}
+      {fx?.reopened_at && !travado && (
+        <p className="mt-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          Reaberto em {new Date(fx.reopened_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}: {fx.reopen_reason}
+        </p>
+      )}
       <Erro mensagem={erro} />
+
+      {gestao && (
+        <section className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
+          <p className="font-semibold">Situação</p>
+          {!travado && (
+            <div className="flex flex-wrap items-start gap-2">
+              {e.status === "relatado" && (
+                <form action={analisarEvento}><input type="hidden" name="id" value={e.id} /><button className="btn-ghost">Iniciar análise</button></form>
+              )}
+              {["relatado", "em_analise"].includes(e.status) && (
+                <form action={investigarEvento}><input type="hidden" name="id" value={e.id} /><button className="btn-ghost">Abrir investigação</button></form>
+              )}
+            </div>
+          )}
+          {!travado && (
+            <form action={concluirEvento} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="id" value={e.id} />
+              <label className="grow">
+                Observação de conclusão{investiga ? "" : " (como foi tratado)"}
+                <input name="notas" className="input mt-1" />
+              </label>
+              <button className="btn">Concluir</button>
+              <p className="w-full text-xs text-slate-500">
+                {investiga
+                  ? "Acidente e incidente só são concluídos com a investigação concluída, causa raiz marcada e todas as ações concluídas."
+                  : "Precisa estar classificado na matriz e ter a ação imediata ou a observação de conclusão."}
+                {falta ? <span className="block font-medium text-amber-800">Falta: {String(falta)}</span> : null}
+              </p>
+            </form>
+          )}
+          {!travado && (
+            <details>
+              <summary className="cursor-pointer text-red-600">Cancelar o registro</summary>
+              <form action={cancelarEvento} className="mt-2 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="id" value={e.id} />
+                <label className="grow">Motivo *<input name="motivo" required minLength={3} className="input mt-1" placeholder="Ex.: registro em duplicidade" /></label>
+                <button className="btn-ghost text-red-700">Confirmar cancelamento</button>
+              </form>
+            </details>
+          )}
+          {travado && podeReabrir && fx && (
+            <form action={reabrirEvento} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="id" value={e.id} />
+              <label className="grow">Motivo da reabertura *<input name="motivo" required minLength={3} className="input mt-1" /></label>
+              <button className="btn-ghost">Reabrir</button>
+            </form>
+          )}
+          {travado && !podeReabrir && <p className="text-xs text-slate-500">Quem reabre: proprietário ou Profissional EHS.</p>}
+        </section>
+      )}
 
       {e.reported_description != null && (
         <section className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
@@ -153,7 +274,7 @@ export default async function EventoPage({ params, searchParams }: Props) {
           <p className="mt-2 whitespace-pre-wrap">{e.reported_description}</p>
           <p className="mt-3 text-slate-600">
             {e.validated_at
-              ? `Classificação validada pela equipe em ${new Date(e.validated_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}: ${TIPOS_EVENTO[e.validated_kind]?.nome ?? "—"}.`
+              ? `Classificação validada pela equipe em ${new Date(e.validated_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}: ${(e.validated_kind && TIPOS_EVENTO[e.validated_kind]?.nome) || "—"}.`
               : "Classificação ainda não validada pela equipe."}
             {e.validation_reason ? ` Motivo: ${e.validation_reason}` : ""}
           </p>
@@ -168,14 +289,6 @@ export default async function EventoPage({ params, searchParams }: Props) {
           <select name="tipo" defaultValue={e.kind} className="input mt-1">
             {Object.entries(TIPOS_EVENTO).map(([k, t]) => (
               <option key={k} value={k}>{t.nome}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Situação
-          <select name="status" defaultValue={e.status} className="input mt-1">
-            {Object.entries(STATUS_EVENTO).map(([k, l]) => (
-              <option key={k} value={k}>{l}</option>
             ))}
           </select>
         </label>
@@ -233,7 +346,7 @@ export default async function EventoPage({ params, searchParams }: Props) {
               Severidade potencial
               <select name="severidade" defaultValue={e.severity ?? ""} className="input mt-1">
                 <option value="">—</option>
-                {[1, 2, 3, 4, 5].map((n) => (
+                {notas.map((n) => (
                   <option key={n} value={n}>{SEVERIDADE[n]}</option>
                 ))}
               </select>
@@ -242,7 +355,7 @@ export default async function EventoPage({ params, searchParams }: Props) {
               Probabilidade de repetir
               <select name="probabilidade" defaultValue={e.probability ?? ""} className="input mt-1">
                 <option value="">—</option>
-                {[1, 2, 3, 4, 5].map((n) => (
+                {notas.map((n) => (
                   <option key={n} value={n}>{PROBABILIDADE[n]}</option>
                 ))}
               </select>
@@ -258,16 +371,16 @@ export default async function EventoPage({ params, searchParams }: Props) {
             </label>
             {e.potential_level && (
               <p className="sm:col-span-3">
-                Potencial: <NivelBadge nivel={e.potential_level} />
+                Potencial: <NivelFaixa matriz={matriz} nivel={e.potential_level} />
               </p>
             )}
           </div>
-          <MatrizRisco severidade={e.severity} probabilidade={e.probability} />
+          <MatrizRisco severidade={e.severity} probabilidade={e.probability} matriz={matriz} />
         </div>
 
         {acidente && (
           <>
-            <p className="font-semibold sm:col-span-2">Lesão</p>
+            <p className="font-semibold sm:col-span-2">Acidente</p>
             <label>
               Acidentado
               <select name="acidentado" defaultValue={e.injured_worker_id ?? ""} className="input mt-1">
@@ -277,18 +390,9 @@ export default async function EventoPage({ params, searchParams }: Props) {
                 ))}
               </select>
             </label>
-            <label>
-              Nº da CAT
-              <input name="cat" defaultValue={e.cat_number ?? ""} className="input mt-1" />
-            </label>
-            <label>
-              Natureza da lesão
-              <input name="natureza" defaultValue={e.injury_nature ?? ""} className="input mt-1" placeholder="Corte, contusão, fratura" />
-            </label>
-            <label>
-              Parte do corpo
-              <input name="parte" defaultValue={e.body_part ?? ""} className="input mt-1" placeholder="Mão esquerda" />
-            </label>
+            <p className="text-xs text-slate-500 sm:self-end">
+              Sem dados médicos: natureza da lesão, parte do corpo e CAT não são registrados aqui.
+            </p>
             <label>
               Dias perdidos
               <input name="dias_perdidos" type="number" min={0} defaultValue={e.lost_days ?? ""} className="input mt-1" />
@@ -310,9 +414,38 @@ export default async function EventoPage({ params, searchParams }: Props) {
             <input name="aspecto" defaultValue={e.env_aspect ?? ""} className="input mt-1" placeholder="Vazamento de óleo no solo" />
           </label>
         )}
-        <div className="sm:col-span-2">
-          <button className="btn">Salvar</button>
-        </div>
+        {fx && (
+          <>
+            <input type="hidden" name="ligacoes" value="1" />
+            <p className="font-semibold sm:col-span-2">Ligações</p>
+            <label>
+              PT
+              <select name="pt" defaultValue={fx.permit_id ?? ""} className="input mt-1">
+                <option value="">—</option>
+                {(pts ?? []).map((p) => <option key={p.id} value={p.id}>{numeroPt(p.number)} · {TIPOS_PT[p.kind]?.nome ?? p.kind}</option>)}
+              </select>
+            </label>
+            <label>
+              APR
+              <select name="apr" defaultValue={fx.apr_id ?? ""} className="input mt-1">
+                <option value="">—</option>
+                {(aprs ?? []).map((a) => <option key={a.id} value={a.id}>{numeroApr(a.number)} · {a.title}</option>)}
+              </select>
+            </label>
+            <label className="sm:col-span-2">
+              Risco do PGR
+              <select name="risco" defaultValue={fx.risk_id ?? ""} className="input mt-1">
+                <option value="">—</option>
+                {(riscos ?? []).map((r) => <option key={r.id} value={r.id}>{r.hazard}</option>)}
+              </select>
+            </label>
+          </>
+        )}
+        {!travado && (
+          <div className="sm:col-span-2">
+            <button className="btn">Salvar</button>
+          </div>
+        )}
       </form>
 
       <section className="mt-6 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm">
@@ -431,6 +564,19 @@ export default async function EventoPage({ params, searchParams }: Props) {
       <section className="mt-6 rounded-xl border border-slate-200 bg-white shadow-sm p-4 text-sm">
         <p className="font-semibold">Ações para as causas</p>
         <p className="text-xs text-slate-500">As ações entram no plano deste evento, na Gestão › Plano de ação.</p>
+        {(acoesEv ?? []).length > 0 && (
+          <ul className="mt-2 divide-y divide-slate-100 rounded border border-slate-200">
+            {(acoesEv ?? []).map((a) => (
+              <li key={a.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
+                <span>{numero(a.number)} · {a.action}</span>
+                <span className={a.status === "concluida" ? "text-emerald-700" : a.status === "cancelada" ? "text-slate-500" : "text-amber-800"}>
+                  {STATUS_ACAO[a.status] ?? a.status}
+                  {a.due_date ? ` · prazo ${a.due_date.split("-").reverse().join("/")}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         <form action={criarAcaoEvento} className="mt-2 grid gap-2 sm:grid-cols-2">
           <input type="hidden" name="evento" value={e.id} />
           <label>
