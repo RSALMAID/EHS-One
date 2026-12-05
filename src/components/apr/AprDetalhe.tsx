@@ -2,21 +2,30 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   adicionarEtapa,
+  cancelarApr,
   editarEtapa,
   entregarApr,
+  enviarApr,
   excluirApr,
+  iniciarApr,
   novaRevisaoApr,
   removerEtapa,
-  revisarApr,
   salvarCabecalhoApr,
+  trazerRiscosPgr,
+  voltarRascunhoApr,
 } from "@/app/app/apr/actions";
+import { NivelFaixa } from "@/components/MatrizRisco";
 import { Erro } from "@/components/Erro";
 import { dataBR } from "@/lib/datas";
-import { dataHora, numeroApr, numeroPt, PAPEIS, PERGUNTAS_REVISAO, podeAprovar, STATUS_APR, STATUS_PT, TIPOS_PT, VALIDACAO_ETAPA } from "@/lib/apr";
+import {
+  APR_EM_RASCUNHO, APR_VALIDA, COR_STATUS_APR, dataHora, numeroApr, numeroPt, PAPEIS, PERGUNTAS_REVISAO, podeAprovar, situacaoApr,
+  STATUS_APR, STATUS_PT, TIPOS_PT, VALIDACAO_ETAPA,
+} from "@/lib/apr";
+import { expirarAprs, lerFluxoApr, matrizDaApr, rotuloNota } from "@/lib/aprFluxo";
+import { TIPOS_RISCO } from "@/lib/risco";
 import { CamposEtapa } from "./CamposEtapa";
 import { CompararRevisoes, type Retrato } from "./CompararRevisoes";
 import { requireOrg, usuarioLogado } from "@/lib/org";
-import { NivelBadge, PROBABILIDADE, SEVERIDADE } from "@/lib/risco";
 import { createClient } from "@/lib/supabase/server";
 import { ResumoBlocos } from "./AprMontar";
 import type { Blocos } from "@/lib/aprBlocos";
@@ -63,17 +72,51 @@ type Etapa = {
   residual_level: number | null;
   stop_condition: string | null;
   validation_status: string;
+  risk_id?: string | null;
 };
 type Revisao = { revision: number; reason: string; approved_at: string; hash: string; snapshot: Retrato };
+
+type RiscoPgr = {
+  id: string;
+  risk_type: string;
+  hazard: string;
+  possible_harm: string | null;
+  severity: number;
+  probability: number;
+  level: number;
+  existing_controls: string | null;
+  epis: string[];
+};
+
+/** Riscos de uma atividade do PGR, com os EPIs ligados a cada um. */
+async function riscosDaAtividade(supabase: Awaited<ReturnType<typeof createClient>>, atividade: string): Promise<RiscoPgr[]> {
+  const { data } = await supabase
+    .from("risks")
+    .select("id, risk_type, hazard, possible_harm, severity, probability, level, existing_controls")
+    .eq("activity_id", atividade)
+    .order("level", { ascending: false });
+  const riscos = (data ?? []) as Omit<RiscoPgr, "epis">[];
+  const { data: ligacoes } = riscos.length
+    ? await supabase.from("ppe_risks").select("risk_id, ppe_items(name, ca_number)").in("risk_id", riscos.map((r) => r.id))
+    : { data: [] };
+  const epis = new Map<string, string[]>();
+  for (const l of (ligacoes ?? []) as unknown as { risk_id: string; ppe_items: { name: string; ca_number: string | null } | null }[]) {
+    if (!l.ppe_items) continue;
+    epis.set(l.risk_id, [...(epis.get(l.risk_id) ?? []), l.ppe_items.ca_number ? `${l.ppe_items.name} (CA ${l.ppe_items.ca_number})` : l.ppe_items.name]);
+  }
+  return riscos.map((r) => ({ ...r, epis: epis.get(r.id) ?? [] }));
+}
 
 const paraInput = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T") : "";
 
 /** Tela da APR, igual na Gestão (base "/app") e no Meu EHS (base "/meu"). */
-export async function AprDetalhe({ id, base, erro, comparar }: { id: string; base: "/app" | "/meu"; erro?: string; comparar?: string }) {
+export async function AprDetalhe({
+  id, base, erro, comparar, pgr,
+}: { id: string; base: "/app" | "/meu"; erro?: string; comparar?: string; pgr?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const user = await usuarioLogado();
+  const [user] = await Promise.all([usuarioLogado(), expirarAprs(supabase, org.id)]);
   const [{ data }, { data: etapas }, { data: assinaturas }, { data: pessoas }, { data: pts }, { data: revs }] = await Promise.all([
     supabase
       .from("aprs")
@@ -89,13 +132,26 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
   if (!data) notFound();
   const apr = data as unknown as Apr;
   const lista = (etapas ?? []) as Etapa[];
+  const fluxo = (await lerFluxoApr(supabase, [id])).get(id);
+  const matriz = await matrizDaApr(supabase, org.id, fluxo?.matrix_size ?? 5);
+  const situacao = situacaoApr(apr.status, fluxo?.expires_at);
   const voltar = `${base}/apr/${id}`;
   const nomes = new Map<string, string>(((pessoas ?? []) as { id: string; full_name: string }[]).map((p) => [p.id, p.full_name]));
   const equipe = podeAprovar(org.role);
-  const { data: podeAprovarApr } = await supabase.rpc("can_approve_apr", { p_org: org.id });
   const autor = apr.created_by === user?.id;
-  const congelada = ["aprovada", "encerrada"].includes(apr.status);
-  const editavel = !congelada && ((equipe) || (autor && ["rascunho", "reprovada"].includes(apr.status)));
+  const sigs = (assinaturas ?? []) as Assinante[];
+  // Quem conduz o fluxo (o banco confere de novo): equipe, autor, Emissor ou Responsável da lista.
+  const conduz = equipe || autor || sigs.some((x) => x.worker_id === org.workerId && ["emitente", "responsavel"].includes(x.role));
+  const editavel = APR_EM_RASCUNHO.includes(apr.status) && (equipe || autor);
+  const semAssinar = sigs.filter((x) => !x.signed_at).length;
+  const riscosNaApr = new Set(lista.map((e) => e.risk_id).filter(Boolean));
+  // "Trazer riscos do PGR": atividades do inventário e os riscos da atividade escolhida.
+  const [{ data: atividades }, riscosPgr] = editavel
+    ? await Promise.all([
+        supabase.from("activities").select("id, name, processes(name, sectors(name))").eq("organization_id", org.id).order("name"),
+        pgr && /^[0-9a-f-]{36}$/i.test(pgr) ? riscosDaAtividade(supabase, pgr) : Promise.resolve([] as RiscoPgr[]),
+      ])
+    : [{ data: [] }, [] as RiscoPgr[]];
   const revisoes = (revs ?? []) as unknown as Revisao[];
   const [de, para] = (comparar ?? "").split("-").map(Number);
   const rDe = revisoes.find((r) => r.revision === de);
@@ -120,7 +176,8 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         {numeroApr(apr.number)} · {apr.title}
       </h1>
       <p className="mt-1 text-sm text-slate-600">
-        {STATUS_APR[apr.status]} · {dataBR(apr.planned_on)}
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${COR_STATUS_APR[situacao] ?? ""}`}>{STATUS_APR[situacao] ?? situacao}</span>
+        {" "}· {dataBR(apr.planned_on)}
         {apr.sectors ? ` · ${apr.sectors.name}` : ""}
         {apr.location ? ` · ${apr.location}` : ""}
       </p>
@@ -128,6 +185,8 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
       <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-slate-600 sm:grid-cols-2 xl:grid-cols-3">
         <div><dt className="inline text-slate-400">Revisão vigente: </dt><dd className="inline">{apr.revision ? `R${apr.revision}` : "ainda não aprovada"}</dd></div>
         <div><dt className="inline text-slate-400">Início da vigência: </dt><dd className="inline">{apr.window_start ? dataHora(apr.window_start) : "não informada"}</dd></div>
+        {fluxo?.expires_at && <div><dt className="inline text-slate-400">Válida até: </dt><dd className="inline">{dataHora(fluxo.expires_at)}</dd></div>}
+        {fluxo?.started_at && <div><dt className="inline text-slate-400">Em execução desde: </dt><dd className="inline">{dataHora(fluxo.started_at)}</dd></div>}
         {apr.equipment_tag && <div><dt className="inline text-slate-400">Ativo: </dt><dd className="inline">{apr.equipment_tag}</dd></div>}
         {apr.simultaneous_activities && <div><dt className="inline text-slate-400">Atividades simultâneas: </dt><dd className="inline">{apr.simultaneous_activities}</dd></div>}
         {apr.interfaces && <div><dt className="inline text-slate-400">Interfaces: </dt><dd className="inline">{apr.interfaces}</dd></div>}
@@ -136,7 +195,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
           <dd className="inline">
             {apr.matrix_version === "padrao_5x5_nao_validada"
               ? "padrão 5×5, não validada — os critérios requerem validação local pelo responsável técnico"
-              : apr.matrix_version}
+              : `${matriz.size}×${matriz.size} da empresa (${matriz.bands.map((b) => b.nome).join(", ")})`}
           </dd>
         </div>
       </dl>
@@ -186,12 +245,13 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
                 <p className="font-medium">
                   {i + 1}. {e.step}
                 </p>
-                <NivelBadge nivel={e.level} />
+                <NivelFaixa matriz={matriz} nivel={e.level} />
               </div>
               <p className="mt-1"><span className="text-slate-500">Perigo:</span> {e.hazard}</p>
               {e.harm && <p><span className="text-slate-500">Pode causar:</span> {e.harm}</p>}
               <p className="text-xs text-slate-500">
-                Severidade {SEVERIDADE[e.severity]} · Probabilidade {PROBABILIDADE[e.probability]}
+                Severidade {rotuloNota(matriz.severity_labels, e.severity)} · Probabilidade {rotuloNota(matriz.probability_labels, e.probability)}
+                {e.risk_id && <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-800">do PGR</span>}
               </p>
               <p className="mt-1"><span className="text-slate-500">Controles existentes:</span> {e.controls}</p>
               {e.exposed && <p><span className="text-slate-500">Expostos:</span> {e.exposed}</p>}
@@ -206,9 +266,10 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
               {e.evidence_before_start && <p><span className="text-slate-500">Evidência antes de iniciar:</span> {e.evidence_before_start}</p>}
               {e.residual_level != null && (
                 <p className="flex items-center gap-2">
-                  <span className="text-slate-500">Risco residual:</span> <NivelBadge nivel={e.residual_level} />
+                  <span className="text-slate-500">Risco residual:</span> <NivelFaixa matriz={matriz} nivel={e.residual_level} />
                   <span className="text-xs text-slate-500">
-                    Severidade {SEVERIDADE[e.residual_severity ?? 0]} · Probabilidade {PROBABILIDADE[e.residual_probability ?? 0]}
+                    Severidade {rotuloNota(matriz.severity_labels, e.residual_severity)} · Probabilidade{" "}
+                    {rotuloNota(matriz.probability_labels, e.residual_probability)}
                   </span>
                 </p>
               )}
@@ -224,7 +285,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
                   <form action={editarEtapa} className="mt-2 grid gap-3">
                     <input type="hidden" name="id" value={e.id} />
                     <input type="hidden" name="voltar" value={voltar} />
-                    <CamposEtapa e={e} pessoas={pessoas ?? []} />
+                    <CamposEtapa e={e} pessoas={pessoas ?? []} matriz={matriz} />
                     <div><button className="btn">Salvar etapa</button></div>
                   </form>
                 </details>
@@ -247,11 +308,61 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
             <form action={adicionarEtapa} className="mt-3 grid gap-3 text-sm">
               <input type="hidden" name="apr" value={apr.id} />
               <input type="hidden" name="voltar" value={voltar} />
-              <CamposEtapa pessoas={pessoas ?? []} />
+              <CamposEtapa pessoas={pessoas ?? []} matriz={matriz} />
               <div>
                 <button className="btn">Adicionar</button>
               </div>
             </form>
+          </details>
+        )}
+
+        {editavel && (
+          <details id="pgr" className="mt-3 scroll-mt-20 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-sm print:hidden" open={!!pgr}>
+            <summary className="cursor-pointer font-medium text-emerald-800">Trazer riscos do PGR</summary>
+            <p className="mt-2 text-slate-600">
+              Escolha a atividade do inventário e marque os riscos que entram nesta APR. Cada um vira uma etapa que você pode editar;
+              nada é copiado sem a sua marcação.
+            </p>
+            <form className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="min-w-64 flex-1">
+                Atividade do PGR
+                <select name="pgr" defaultValue={pgr ?? ""} className="input mt-1" required>
+                  <option value="">— escolha —</option>
+                  {((atividades ?? []) as unknown as { id: string; name: string; processes: { name: string; sectors: { name: string } | null } | null }[]).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {[a.processes?.sectors?.name, a.processes?.name, a.name].filter(Boolean).join(" › ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn-ghost">Ver riscos</button>
+            </form>
+            {pgr && (
+              <form action={trazerRiscosPgr} className="mt-3 space-y-2">
+                <input type="hidden" name="apr" value={apr.id} />
+                <input type="hidden" name="voltar" value={voltar} />
+                {riscosPgr.map((r) => (
+                  <label key={r.id} className="flex gap-3 rounded-lg border border-slate-200 p-3 has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50">
+                    <input type="checkbox" name="risco" value={r.id} disabled={riscosNaApr.has(r.id)} className="mt-1 accent-emerald-700" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2 font-medium">
+                        {r.hazard} <NivelFaixa matriz={matriz} nivel={Math.min(r.severity, matriz.size) * Math.min(r.probability, matriz.size)} />
+                        <span className="text-xs font-normal text-slate-500">{TIPOS_RISCO[r.risk_type] ?? r.risk_type}</span>
+                        {riscosNaApr.has(r.id) && <span className="text-xs font-normal text-emerald-700">já está na APR</span>}
+                      </span>
+                      {r.possible_harm && <span className="block text-xs text-slate-600">Pode causar: {r.possible_harm}</span>}
+                      <span className="block text-xs text-slate-600">Controles: {r.existing_controls || "não informados no PGR"}</span>
+                      {r.epis.length > 0 && <span className="block text-xs text-slate-600">EPIs: {r.epis.join(", ")}</span>}
+                    </span>
+                  </label>
+                ))}
+                {!riscosPgr.length && <p className="text-slate-500">Esta atividade não tem riscos no PGR.</p>}
+                {riscosPgr.length > 0 && <button className="btn">Trazer os marcados</button>}
+                {matriz.size < 5 && (
+                  <p className="text-xs text-slate-500">Notas acima de {matriz.size} vêm ajustadas para a matriz {matriz.size}×{matriz.size} da APR.</p>
+                )}
+              </form>
+            )}
           </details>
         )}
       </section>
@@ -262,7 +373,7 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         pessoas={pessoas ?? []}
         meuWorkerId={org.workerId}
         podeEditar={editavel}
-        podeAssinar={apr.status !== "encerrada"}
+        podeAssinar={!["encerrada", "cancelada", "expirada"].includes(situacao)}
         voltar={voltar}
         equipe={equipe && base === "/app"}
         papeis={["emitente", "responsavel", "executante"]}
@@ -284,61 +395,110 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         </section>
       )}
 
-      <section className="mt-6 flex flex-wrap gap-3 print:hidden">
-        {(autor || equipe) && ["rascunho", "reprovada"].includes(apr.status) && (
-          <Link href={`${voltar}/montar?passo=7`} className="btn">Assinar e finalizar</Link>
+      <section className="mt-6 space-y-3 print:hidden">
+        <h2 className="font-semibold">Andamento da APR</h2>
+        {situacao === "aguardando_aprovacao" && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Em revisão: o conteúdo está travado e a APR aguarda as assinaturas do Emissor e do Responsável pela atividade. Para
+            ajustar algo, volte para rascunho.
+          </p>
         )}
-        {(equipe || autor) && apr.status === "aprovada" && (
-          <a href="#nova-revisao" className="btn-ghost">Nova versão</a>
+        {situacao === "aprovada" && (
+          <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+            Aprovada{fluxo?.expires_at ? `, válida até ${dataHora(fluxo.expires_at)}` : ""}. Para iniciar, toda a equipe da lista precisa
+            ter assinado{semAssinar ? ` (faltam ${semAssinar})` : ""}.
+          </p>
         )}
-        {(autor || equipe) && ["rascunho", "reprovada"].includes(apr.status) && (
-          <form action={excluirApr}>
-            {hidden}
-            <button className="text-sm text-red-600 hover:underline">Excluir APR</button>
-          </form>
+        {situacao === "em_execucao" && (
+          <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            Em execução desde {dataHora(fluxo?.started_at)}{fluxo?.expires_at ? `, válida até ${dataHora(fluxo.expires_at)}` : ""}. Ao terminar,
+            encerre com a entrega da tarefa.
+          </p>
         )}
+        {situacao === "expirada" && (
+          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
+            Expirada{fluxo?.expires_at ? ` em ${dataHora(fluxo.expires_at)}` : ""}: a validade da APR venceu e ela não vale mais para executar
+            a tarefa nem para liberar PT. Para continuar, crie uma nova versão (as assinaturas são refeitas).
+          </p>
+        )}
+        {["encerrada", "cancelada"].includes(situacao) && (
+          <p className={`rounded-md px-3 py-2 text-sm ${situacao === "cancelada" ? "bg-red-50 text-red-900" : "bg-slate-50 text-slate-700"}`}>
+            {situacao === "cancelada" ? "Cancelada" : "Encerrada"}
+            {fluxo?.ended_at ? ` em ${dataHora(fluxo.ended_at)}` : ""}
+            {fluxo?.ended_by ? (fluxo.ended_by === user?.id ? " por você" : "") : ""}
+            {fluxo?.end_reason ? `. Motivo: ${fluxo.end_reason}.` : "."} Quem fez cada passo fica no Histórico.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {conduz && ["rascunho", "reprovada", "aguardando_aprovacao"].includes(situacao) && (
+            <Link href={`${voltar}/montar?passo=7`} className="btn">Assinar e finalizar</Link>
+          )}
+          {conduz && ["rascunho", "reprovada"].includes(situacao) && (
+            <form action={enviarApr}>
+              {hidden}
+              <button className="btn-ghost">Enviar para revisão</button>
+            </form>
+          )}
+          {conduz && situacao === "aguardando_aprovacao" && (
+            <form action={voltarRascunhoApr}>
+              {hidden}
+              <button className="btn-ghost">Voltar para rascunho</button>
+            </form>
+          )}
+          {conduz && situacao === "aprovada" && (
+            <form action={iniciarApr}>
+              {hidden}
+              <button className="btn">Iniciar execução</button>
+            </form>
+          )}
+          {(equipe || autor) && ["aprovada", "em_execucao", "expirada"].includes(situacao) && (
+            <a href="#nova-revisao" className="btn-ghost">{situacao === "expirada" ? "Renovar (nova versão)" : "Nova versão"}</a>
+          )}
+          {(autor || equipe) && ["rascunho", "reprovada"].includes(situacao) && (
+            <form action={excluirApr}>
+              {hidden}
+              <button className="text-sm text-red-600 hover:underline">Excluir APR</button>
+            </form>
+          )}
+        </div>
       </section>
 
-      {apr.status === "aguardando_aprovacao" && !podeAprovarApr && (
-        <p className="mt-6 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600 print:hidden">
-          Aguardando a aprovação de quem tem a permissão “aprovar APR” (proprietário, administrador de SSMA ou pessoa autorizada).
-        </p>
-      )}
-      {podeAprovarApr && apr.status === "aguardando_aprovacao" && (
-        <form action={revisarApr} className="mt-6 grid gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm print:hidden">
-          {hidden}
-          <p className="font-medium">Revisão da equipe de segurança</p>
-          <textarea name="notas" rows={2} className="input" placeholder="Observações (obrigatório para devolver)" />
-          <div className="flex gap-2">
-            <button name="decisao" value="aprovar" className="btn">Aprovar</button>
-            <button name="decisao" value="devolver" className="btn-ghost">Devolver para ajuste</button>
-          </div>
-        </form>
-      )}
-
-      {apr.status === "aprovada" && (
-        <details id="entrega" className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm print:hidden">
-          <summary className="cursor-pointer font-medium text-emerald-800">Entregar a tarefa (encerra a APR)</summary>
+      {conduz && APR_VALIDA.includes(situacao) && (
+        <details id="entrega" className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm print:hidden">
+          <summary className="cursor-pointer font-medium text-emerald-800">Encerrar: entregar a tarefa</summary>
           <form action={entregarApr} className="mt-3 grid gap-3">
             {hidden}
-            <p className="text-slate-600">Depois da entrega não é possível criar nova versão desta APR.</p>
+            <p className="text-slate-600">Depois de encerrada, a APR não ganha nova versão. PT liberada ligada a ela precisa ser encerrada antes.</p>
             <label className="flex items-center gap-2"><input type="checkbox" name="local_seguro" className="accent-emerald-700" /> O local está em condição segura</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="area_limpa" className="accent-emerald-700" /> A área está limpa</label>
             <label>Recebido por *<input name="recebido_por" className="input mt-1" /></label>
-            <div><button className="btn">Entregar a tarefa</button></div>
+            <div><button className="btn">Encerrar a APR</button></div>
           </form>
         </details>
       )}
 
-      {(equipe || autor) && apr.status === "aprovada" && (
+      {conduz && ["rascunho", "reprovada", "aguardando_aprovacao", "aprovada", "em_execucao"].includes(situacao) && (
+        <details id="cancelar" className="mt-4 rounded-xl border border-red-200 bg-white p-4 text-sm shadow-sm print:hidden">
+          <summary className="cursor-pointer font-medium text-red-700">Cancelar esta APR</summary>
+          <form action={cancelarApr} className="mt-3 grid gap-3">
+            {hidden}
+            <p className="text-slate-600">A APR cancelada fica guardada, com quem cancelou, quando e o motivo, e não volta a valer.</p>
+            <label>Motivo do cancelamento *<input name="motivo" required minLength={3} className="input mt-1" /></label>
+            <div><button className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700">Cancelar a APR</button></div>
+          </form>
+        </details>
+      )}
+
+      {(equipe || autor) && ["aprovada", "em_execucao", "expirada"].includes(situacao) && (
         <details id="nova-revisao" className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm print:hidden">
-          <summary className="cursor-pointer font-medium text-emerald-800">Criar nova versão desta APR</summary>
+          <summary className="cursor-pointer font-medium text-emerald-800">{situacao === "expirada" ? "Renovar: criar nova versão desta APR" : "Criar nova versão desta APR"}</summary>
           <form action={novaRevisaoApr} className="mt-3 grid gap-3">
             {hidden}
             <p className="text-slate-600">
               A APR volta para rascunho e a aba Geral fica travada (é a mesma atividade). A versão R{apr.revision} continua guardada e legível,
               com as assinaturas dela. A equipe continua na lista, mas <strong>todos assinam de novo</strong>: a nova versão só finaliza com as
-              assinaturas novas do Emissor e do Responsável. As avaliações voltam como “pendente”.
+              assinaturas novas do Emissor e do Responsável. As avaliações voltam como “pendente” e a validade conta de novo a partir da
+              nova finalização.
             </p>
             <label>Motivo da revisão *<input name="motivo" className="input mt-1" /></label>
             {PERGUNTAS_REVISAO.map(([k, texto]) => (

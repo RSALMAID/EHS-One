@@ -83,24 +83,25 @@ select pg_temp.falha(format($c$update public.apr_steps set validation_status = '
 update public.aprs set status = 'aguardando_aprovacao' where id = pg_temp.id('apr');
 select pg_temp.como(pg_temp.id('u_adm'));
 select pg_temp.falha(format($c$update public.aprs set status = 'aprovada' where id = '%s'$c$, pg_temp.id('apr')),
-  'nem o admin aprova por atualização direta', 'tela de aprovação');
+  'nem o admin aprova por atualização direta', 'botões do fluxo');
 
 /* ---------- Quem aprova ---------- */
 select pg_temp.como(pg_temp.id('u_gestor'));
 select pg_temp.falha(format($c$select public.approve_apr('%s')$c$, pg_temp.id('apr')), 'gestor sem a permissão não aprova', 'Sem permissão');
 select pg_temp.falha(format($c$update public.aprs set status = 'aprovada' where id = '%s'$c$, pg_temp.id('apr')),
-  'gestor também não aprova direto', 'tela de aprovação');
+  'gestor também não aprova direto', 'botões do fluxo');
 select pg_temp.como(pg_temp.id('u_admB'));
 select pg_temp.falha(format($c$select public.approve_apr('%s')$c$, pg_temp.id('apr')), 'outra empresa não aprova', 'Sem permissão');
 
 select pg_temp.como(pg_temp.id('u_aprovador'));
 select pg_temp.falha(format($c$select public.return_apr('%s', ' ')$c$, pg_temp.id('apr')), 'devolver exige explicação', 'Explique');
 select pg_temp.falha(format($c$select public.approve_apr('%s')$c$, pg_temp.id('apr')), 'aprovar exige janela', 'janela');
-update public.aprs set window_start = '2026-12-10 08:00-03', window_end = '2026-12-10 17:00-03' where id = pg_temp.id('apr');
+-- 0057: APR em revisão fica travada; o fluxo legado de aprovação por gestor edita só por dentro do servidor.
+select set_config('ehs.apr_rpc', '1', true); update public.aprs set window_start = '2026-12-10 08:00-03', window_end = '2026-12-10 17:00-03' where id = pg_temp.id('apr'); select set_config('ehs.apr_rpc', '', true);
 select pg_temp.falha(format($c$select public.approve_apr('%s')$c$, pg_temp.id('apr')), 'aprovar exige expostos e risco residual', 'pessoas expostas');
-update public.apr_steps set exposed = 'Telhadista e ajudante', residual_severity = 5, residual_probability = 1 where apr_id = pg_temp.id('apr');
+select set_config('ehs.apr_rpc', '1', true); update public.apr_steps set exposed = 'Telhadista e ajudante', residual_severity = 5, residual_probability = 1 where apr_id = pg_temp.id('apr'); select set_config('ehs.apr_rpc', '', true);
 select pg_temp.falha(format($c$select public.approve_apr('%s')$c$, pg_temp.id('apr')), 'controle adicional exige quem implementa e verifica', 'quem implementa');
-update public.apr_steps set implement_owner_id = pg_temp.id('wTrab'), verify_owner_id = pg_temp.id('wSup') where id = pg_temp.id('e1');
+select set_config('ehs.apr_rpc', '1', true); update public.apr_steps set implement_owner_id = pg_temp.id('wTrab'), verify_owner_id = pg_temp.id('wSup') where id = pg_temp.id('e1'); select set_config('ehs.apr_rpc', '', true);
 select pg_temp.ok(public.approve_apr(pg_temp.id('apr'), 'ok') = 1, 'permissão "aprovar APR" aprova: revisão 1');
 select pg_temp.ok((select status = 'aprovada' and revision = 1 from public.aprs where id = pg_temp.id('apr')), 'APR aprovada na revisão 1');
 select pg_temp.ok((select bool_and(validation_status = 'validada') from public.apr_steps where apr_id = pg_temp.id('apr')), 'etapas validadas na aprovação');
@@ -169,11 +170,10 @@ select pg_temp.ok((select count(*) from public.apr_revisions where apr_id = pg_t
 select pg_temp.como(pg_temp.id('u_admB'));
 select pg_temp.ok((select count(*) from public.apr_revisions) = 0, 'outra empresa não lê as revisões');
 
-/* ---------- Encerrar continua direto ---------- */
+/* ---------- Encerrar: desde o 0057 só pelo botão (entrega da tarefa) ---------- */
 select pg_temp.como(pg_temp.id('u_adm'));
-update public.aprs set status = 'encerrada' where id = pg_temp.id('apr');
-select pg_temp.ok((select status from public.aprs where id = pg_temp.id('apr')) = 'encerrada', 'APR aprovada pode ser encerrada');
-select pg_temp.falha(format($c$update public.aprs set status = 'rascunho' where id = '%s'$c$, pg_temp.id('apr')), 'encerrada não reabre', 'não reabre');
+select pg_temp.falha(format($c$update public.aprs set status = 'encerrada' where id = '%s'$c$, pg_temp.id('apr')),
+  'encerrar não é atualização direta', 'botões do fluxo');
 
 select pg_temp.admin();
 select '0038: todos os testes passaram' as resultado;

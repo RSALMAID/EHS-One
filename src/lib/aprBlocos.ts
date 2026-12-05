@@ -106,7 +106,7 @@ export type Blocos = {
   limitacoes?: Record<string, boolean | null | string>;
   ambiente?: { condicao?: string; condicao_outra?: string; existe_risco?: boolean | null; medidas?: string };
   perigos?: Record<string, RespostaPerigo>;
-  epis?: { nenhum?: boolean; selecionados?: string[]; outros?: string };
+  epis?: { nenhum?: boolean; selecionados?: string[]; outros?: string; cadastro?: EpiCadastro[] };
   entrega?: { local_seguro?: boolean; area_limpa?: boolean; recebido_por?: string; em?: string };
   energias?: {
     precisa?: boolean | null;
@@ -118,6 +118,9 @@ export type Blocos = {
     fotos?: FotoBloqueio[];
   };
 };
+
+/** EPI do cadastro da empresa escolhido na APR, com o CA e a validade do CA no dia. */
+export type EpiCadastro = { id: string; nome: string; ca: string | null; validade: string | null };
 
 /** Foto de evidência do bloqueio: caminho no bucket "evidencias" (<empresa>/apr/<apr>/…). */
 export type FotoBloqueio = { caminho: string; nome: string };
@@ -228,7 +231,7 @@ export function pendencias(c: Cabecalho, b: Blocos): Record<number, string[]> {
   }
 
   const e = b.epis;
-  if (!e || (!e.nenhum && !e.selecionados?.length && !e.outros?.trim())) r[5].push('Marque os EPIs específicos ou "Não requer".');
+  if (!e || (!e.nenhum && !e.selecionados?.length && !e.cadastro?.length && !e.outros?.trim())) r[5].push('Marque os EPIs (do cadastro ou específicos) ou "Não requer".');
 
   const g = b.energias;
   if (g?.precisa === undefined || g?.precisa === null) r[6].push("Responda se é preciso bloquear alguma energia.");

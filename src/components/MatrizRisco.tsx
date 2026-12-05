@@ -45,3 +45,9 @@ export function MatrizRisco({
     </div>
   );
 }
+
+/** Selo do nível do risco na matriz da empresa: "Alto (6)". */
+export function NivelFaixa({ matriz, nivel }: { matriz: Matriz; nivel: number | null | undefined }) {
+  const c = faixaDe(matriz, nivel);
+  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${c.cor}`}>{c.nome} ({nivel ?? "—"})</span>;
+}

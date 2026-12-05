@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { situacaoApr, STATUS_APR } from "./apr";
+import { lerFluxoApr } from "./aprFluxo";
 
 export type FiltrosApr = {
   aba: "minhas" | "pendencias" | "todas";
@@ -20,6 +22,10 @@ export type LinhaApr = {
   revision: number;
   created_by: string | null;
   sectors: { name: string } | null;
+  /** Do SQL 0057 (lidos à parte): validade, encerramento ou cancelamento. */
+  expires_at?: string | null;
+  ended_at?: string | null;
+  end_reason?: string | null;
 };
 
 const data = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
@@ -32,7 +38,7 @@ export function lerFiltros(sp: Record<string, string | undefined>): FiltrosApr {
     ate: data(sp.ate),
     numero: sp.numero?.replace(/\D/g, "").slice(0, 8) || undefined,
     setor: /^[0-9a-f-]{36}$/i.test(sp.setor ?? "") ? sp.setor : undefined,
-    estado: ["rascunho", "aprovada", "reprovada", "encerrada", "aguardando_aprovacao"].includes(sp.estado ?? "") ? sp.estado : undefined,
+    estado: sp.estado && sp.estado in STATUS_APR ? sp.estado : undefined,
   };
 }
 
@@ -40,6 +46,21 @@ const COLUNAS = "id, number, title, status, planned_on, location, equipment_tag,
 
 /** Consulta de APRs com os filtros. O banco só devolve o que a pessoa pode ver. */
 export async function consultarAprs(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  workerId: string | null,
+  f: FiltrosApr,
+): Promise<LinhaApr[]> {
+  const linhas = await buscarAprs(supabase, orgId, userId, workerId, f);
+  const fluxo = await lerFluxoApr(supabase, linhas.map((a) => a.id));
+  return linhas.map((a) => {
+    const x = fluxo.get(a.id);
+    return { ...a, status: situacaoApr(a.status, x?.expires_at), expires_at: x?.expires_at, ended_at: x?.ended_at, end_reason: x?.end_reason };
+  });
+}
+
+async function buscarAprs(
   supabase: SupabaseClient,
   orgId: string,
   userId: string,
@@ -74,11 +95,14 @@ export async function consultarAprs(
 /** CSV para Excel brasileiro: separador ponto e vírgula e BOM para os acentos. */
 export function csvDeAprs(linhas: LinhaApr[], rotuloEstado: (s: string) => string) {
   const celula = (v: string | number | null | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const cab = ["Número", "Tarefa", "Estado", "Revisão", "Data", "Setor", "Local", "Equipamento"];
+  const cab = ["Número", "Tarefa", "Estado", "Revisão", "Data", "Setor", "Local", "Equipamento", "Válida até", "Encerrada/cancelada em", "Motivo"];
+  const quando = (iso?: string | null) =>
+    iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : "";
   const corpo = linhas.map((a) =>
     [
       `APR-${String(a.number).padStart(4, "0")}`, a.title, rotuloEstado(a.status), a.revision ? `R${a.revision}` : "",
       a.planned_on.split("-").reverse().join("/"), a.sectors?.name ?? "", a.location ?? "", a.equipment_tag ?? "",
+      quando(a.expires_at), quando(a.ended_at), a.end_reason ?? "",
     ].map(celula).join(";"),
   );
   return "﻿" + [cab.map(celula).join(";"), ...corpo].join("\r\n") + "\r\n";

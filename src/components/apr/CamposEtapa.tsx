@@ -1,5 +1,5 @@
 import { MatrizRisco } from "@/components/MatrizRisco";
-import { PROBABILIDADE, SEVERIDADE } from "@/lib/risco";
+import { type Matriz, matrizPadrao } from "@/lib/matriz";
 
 type Pessoa = { id: string; full_name: string };
 type Etapa = {
@@ -19,10 +19,13 @@ type Etapa = {
   stop_condition: string | null;
 };
 
-const NOTAS = [1, 2, 3, 4, 5];
 
 /** Campos de uma etapa da APR, iguais para adicionar e editar. */
-export function CamposEtapa({ e, pessoas }: { e?: Etapa; pessoas: Pessoa[] }) {
+export function CamposEtapa({ e, pessoas, matriz }: { e?: Etapa; pessoas: Pessoa[]; matriz?: Matriz }) {
+  const m = matriz ?? matrizPadrao(5);
+  const NOTAS = Array.from({ length: m.size }, (_, i) => i + 1);
+  const SEVERIDADE = ["", ...m.severity_labels.map((l, i) => `${i + 1} · ${l}`)];
+  const PROBABILIDADE = ["", ...m.probability_labels.map((l, i) => `${i + 1} · ${l}`)];
   return (
     <>
       <label>
@@ -58,8 +61,8 @@ export function CamposEtapa({ e, pessoas }: { e?: Etapa; pessoas: Pessoa[] }) {
         </label>
       </div>
       <details className="text-xs text-slate-600">
-        <summary className="cursor-pointer">Ver a matriz de risco (padrão 5×5, não validada: requer validação local)</summary>
-        <div className="mt-2"><MatrizRisco /></div>
+        <summary className="cursor-pointer">Ver a matriz de risco ({m.size}×{m.size}{m.configurada ? " da empresa" : ", padrão: requer validação local"})</summary>
+        <div className="mt-2"><MatrizRisco matriz={m} /></div>
       </details>
       <label>
         Controles existentes *

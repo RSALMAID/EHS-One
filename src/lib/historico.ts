@@ -30,6 +30,7 @@ export const NOME_TABELA: Record<string, string> = {
   apr_steps: "APR: etapa",
   apr_revisions: "APR: versão finalizada",
   apr_public_links: "APR: consulta pública (QR)",
+  apr_settings: "APR: validade da empresa",
   work_permits: "Permissão de trabalho",
   permit_checks: "PT: checklist",
   task_signatures: "Assinatura APR/PT",

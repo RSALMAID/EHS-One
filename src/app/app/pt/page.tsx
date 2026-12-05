@@ -4,6 +4,7 @@ import Link from "next/link";
 import { NovaPt } from "@/components/apr/Formularios";
 import { Erro } from "@/components/Erro";
 import { dataHora, numeroPt, STATUS_PT, TIPOS_PT } from "@/lib/apr";
+import { aprsValidas } from "@/lib/aprFluxo";
 import { requireOrg } from "@/lib/org";
 import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +25,7 @@ export default async function PtsPage({ searchParams }: Props) {
   const [{ data }, setores, { data: aprs }] = await Promise.all([
     consulta,
     opcoesSetor(org.id),
-    supabase.from("aprs").select("id, number, title").eq("organization_id", org.id).eq("status", "aprovada").order("number", { ascending: false }),
+    aprsValidas(supabase, org.id),
   ]);
   // Versão (0046) à parte: sem o SQL rodado, a lista abre igual.
   const { data: versoes } = await supabase.from("work_permits").select("id, version").eq("organization_id", org.id).gt("version", 1);

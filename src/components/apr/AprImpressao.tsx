@@ -8,7 +8,8 @@ import { origemDoSite, qrSvg } from "@/lib/qr";
 import { dataBR } from "@/lib/datas";
 import { urlLogo } from "@/lib/logo";
 import { requireOrg } from "@/lib/org";
-import { NivelBadge } from "@/lib/risco";
+import { NivelFaixa } from "@/components/MatrizRisco";
+import { lerFluxoApr, matrizDaApr } from "@/lib/aprFluxo";
 import { createClient } from "@/lib/supabase/server";
 import type { Blocos } from "@/lib/aprBlocos";
 import { ResumoBlocos } from "./AprMontar";
@@ -31,6 +32,7 @@ export async function AprImpressao({ id, base, erro }: { id: string; base: "/app
   ]);
   if (!apr) notFound();
   const logo = await urlLogo(supabase, org.id);
+  const matriz = await matrizDaApr(supabase, org.id, (await lerFluxoApr(supabase, [id])).get(id)?.matrix_size ?? 5);
   const site = await origemDoSite();
   // Consulta pública pelo QR (SQL 0048). Sem o SQL, o QR continua levando à APR com login.
   const [linkRes, { data: podeEditar }, { data: podeFinalizar }] = await Promise.all([
@@ -42,7 +44,7 @@ export async function AprImpressao({ id, base, erro }: { id: string; base: "/app
   const podeLigar = !!link && (podeEditar === true || podeFinalizar === true);
   const nome = new Map<string, string>(((pessoas ?? []) as { id: string; full_name: string }[]).map((p) => [p.id, p.full_name]));
   const rev = revs?.[0];
-  const vigente = ["aprovada", "encerrada"].includes(apr.status) && !!rev;
+  const vigente = ["aprovada", "em_execucao", "encerrada", "expirada"].includes(apr.status) && !!rev;
   const setor = (apr.sectors as unknown as { name: string } | null)?.name;
   const publica = !!link?.enabled && vigente;
   const consulta = publica ? `${site}/consulta/apr/${link!.token}` : `${site}/meu/apr/${id}`;
@@ -130,13 +132,13 @@ export async function AprImpressao({ id, base, erro }: { id: string; base: "/app
               <tr key={e.id} className="align-top">
                 <td className="border border-slate-300 p-1">{i + 1}. {e.step}</td>
                 <td className="border border-slate-300 p-1">{e.hazard}{e.harm ? ` — ${e.harm}` : ""}</td>
-                <td className="border border-slate-300 p-1"><NivelBadge nivel={e.level} /></td>
+                <td className="border border-slate-300 p-1"><NivelFaixa matriz={matriz} nivel={e.level} /></td>
                 <td className="border border-slate-300 p-1">
                   {e.controls}
                   {e.additional_controls ? ` · Adicionais: ${e.additional_controls}` : ""}
                   {e.stop_condition ? ` · Parar se: ${e.stop_condition}` : ""}
                 </td>
-                <td className="border border-slate-300 p-1">{e.residual_level != null ? <NivelBadge nivel={e.residual_level} /> : "—"}</td>
+                <td className="border border-slate-300 p-1">{e.residual_level != null ? <NivelFaixa matriz={matriz} nivel={e.residual_level} /> : "—"}</td>
               </tr>
             ))}
           </tbody>
