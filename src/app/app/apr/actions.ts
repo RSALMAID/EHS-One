@@ -525,3 +525,16 @@ export async function novaVersaoPt(formData: FormData) {
   revalidatePath(volta);
   redirect(destino);
 }
+
+/** Liga ou desliga a consulta pública (sem login) pelo QR da folha impressa. A regra de quem pode fica no banco. */
+export async function consultaPublicaApr(formData: FormData) {
+  await requireOrg();
+  const base = formData.get("base") === "/meu" ? "/meu" : "/app";
+  const id = String(formData.get("id"));
+  const volta = voltaSegura(`${base}/apr/${id}/imprimir`, "/app/apr");
+  const { supabase } = await usuario();
+  const { error } = await supabase.rpc("set_apr_public", { p_id: id, p_enabled: formData.get("ligar") === "sim" });
+  if (error) return redirect(`${volta}?erro=${encodeURIComponent(traduzErro(error.message))}`);
+  revalidatePath(volta);
+  redirect(volta);
+}
