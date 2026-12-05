@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Erro } from "@/components/Erro";
 import { dataBR, hoje } from "@/lib/datas";
 import { catalogo } from "@/lib/planos";
@@ -68,7 +69,10 @@ export default async function AdminPage({ searchParams }: Props) {
 
   return (
     <div>
-      <h1 className="titulo">Empresas e planos</h1>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h1 className="titulo">Empresas e planos</h1>
+        <Link href="/admin/cas" className="btn-ghost">Catálogo de CAs</Link>
+      </div>
       <p className="subtitulo">
         Mude o plano, o prazo do teste e libere ou tire módulos de cada empresa. O cliente não consegue mudar o próprio
         plano; ele faz um pedido, que aparece aqui.

@@ -7,12 +7,13 @@ import { QuadroAssinatura } from "@/components/QuadroAssinatura";
 import { Assinatura } from "@/lib/assinatura";
 import { assinaturasDe, DECLARACAO_EPI, temAssinaturaDesenhada } from "@/lib/assinaturas";
 import { Erro } from "@/components/Erro";
+import { SITUACAO_CA, situacaoCa } from "@/lib/caepi";
 import { dataBR, hoje, MOTIVOS } from "@/lib/epi";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { excluirEntrega, registrarEntrega } from "../actions";
 
-type Props = { searchParams: Promise<{ erro?: string; ok?: string; trabalhador?: string; item?: string }> };
+type Props = { searchParams: Promise<{ erro?: string; ok?: string; trabalhador?: string; item?: string; substitui?: string }> };
 
 type Linha = {
   id: string;
@@ -26,14 +27,14 @@ type Linha = {
 };
 
 export default async function EntregasPage({ searchParams }: Props) {
-  const { erro, ok, trabalhador, item } = await searchParams;
+  const { erro, ok, trabalhador, item, substitui } = await searchParams;
   const org = await requireOrg();
   const supabase = await createClient();
   const [{ data: trabalhadores }, { data: itens }, { data: entregas }] = await Promise.all([
     supabase.from("workers").select("id, full_name").eq("organization_id", org.id).eq("active", true).order("full_name"),
     supabase
       .from("ppe_items")
-      .select("id, name, ca_number, stock")
+      .select("id, name, ca_number, ca_valid_until, stock")
       .eq("organization_id", org.id)
       .eq("active", true)
       .order("name"),
@@ -45,6 +46,13 @@ export default async function EntregasPage({ searchParams }: Props) {
       .limit(50),
   ]);
   const linhas = (entregas ?? []) as unknown as Linha[];
+  const cas = [...new Set((itens ?? []).map((i) => i.ca_number).filter(Boolean))] as string[];
+  const { data: catalogo } = cas.length
+    ? await supabase.from("ca_catalog").select("ca, valid_until, status").in("ca", cas)
+    : { data: [] as { ca: string; valid_until: string | null; status: string | null }[] };
+  const sitCa = (i: { ca_number: string | null; ca_valid_until: string | null }) =>
+    situacaoCa(i.ca_number, i.ca_valid_until, (catalogo ?? []).find((c) => c.ca === i.ca_number));
+  const comAviso = (itens ?? []).filter((i) => ["vencido", "cancelado", "suspenso"].includes(sitCa(i)));
   const [desenho, desenhadas] = await Promise.all([temAssinaturaDesenhada(), assinaturasDe("epi", linhas.map((e) => e.id))]);
 
   return (
@@ -57,6 +65,16 @@ export default async function EntregasPage({ searchParams }: Props) {
       </p>
       <Erro mensagem={erro} />
       {ok && <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Entrega registrada.</p>}
+
+      {comAviso.length > 0 && (
+        <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Atenção: {comAviso.map((i) => `${i.name} (${SITUACAO_CA[sitCa(i)].texto.toLowerCase()})`).join(", ")}. A entrega é
+          permitida e fica registrada com a situação do CA no dia; providencie a troca por um EPI com CA válido.
+        </p>
+      )}
+      {substitui && (
+        <p className="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-700">Esta entrega substitui uma entrega anterior do mesmo trabalhador.</p>
+      )}
 
       <form action={registrarEntrega} className="mt-6 grid gap-3 rounded-xl border border-slate-200 bg-white shadow-sm p-4 sm:grid-cols-2">
         <label className="text-sm">
@@ -74,10 +92,17 @@ export default async function EntregasPage({ searchParams }: Props) {
             <option value="">— escolha —</option>
             {(itens ?? []).map((i) => (
               <option key={i.id} value={i.id} disabled={i.stock === 0}>
+                {["vencido", "cancelado", "suspenso"].includes(sitCa(i)) ? "⚠ " : ""}
                 {i.name}{i.ca_number ? ` (CA ${i.ca_number})` : ""} · estoque {i.stock}
+                {["vencido", "cancelado", "suspenso"].includes(sitCa(i)) ? ` · ${SITUACAO_CA[sitCa(i)].texto}` : ""}
               </option>
             ))}
           </select>
+        </label>
+        {substitui && <input type="hidden" name="substitui" value={substitui} />}
+        <label className="text-sm">
+          Tamanho
+          <input name="tamanho" className="input mt-1" placeholder="Ex.: M, 42, único" maxLength={20} />
         </label>
         <label className="text-sm">
           Quantidade
@@ -89,7 +114,7 @@ export default async function EntregasPage({ searchParams }: Props) {
         </label>
         <label className="text-sm">
           Motivo
-          <select name="motivo" className="input mt-1">
+          <select name="motivo" defaultValue={substitui ? "troca" : "primeira"} className="input mt-1">
             {Object.entries(MOTIVOS).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}

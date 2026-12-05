@@ -113,6 +113,18 @@ export async function salvarRisco(formData: FormData) {
       .insert(cargos.map((c) => ({ risk_id: riscoId, job_role_id: c, organization_id: org.id })));
     seErro(path, e2);
   }
+  // EPIs que controlam o risco (SQL 0056); só mexe se o formulário mostrou a lista.
+  if (formData.get("epis_ok") === "1") {
+    const epis = formData.getAll("epis").map(String).filter(Boolean);
+    const { error: e3 } = await supabase.from("ppe_risks").delete().eq("risk_id", riscoId);
+    seErro(path, e3);
+    if (epis.length) {
+      const { error: e4 } = await supabase
+        .from("ppe_risks")
+        .insert(epis.map((p) => ({ risk_id: riscoId, ppe_item_id: p, organization_id: org.id })));
+      seErro(path, e4);
+    }
+  }
   revalidatePath(path);
   redirect(path);
 }

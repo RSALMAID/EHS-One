@@ -3,6 +3,7 @@ import { AdicionarDaBiblioteca } from "@/components/AdicionarDaBiblioteca";
 import { Erro } from "@/components/Erro";
 import { type ConteudoEpi, modelosDaBiblioteca } from "@/lib/biblioteca";
 import { calcularPendencias, situacaoCA, type Entrega, type Item, type Trabalhador } from "@/lib/epi";
+import { CATEGORIAS_EPI } from "@/lib/caepi";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { adicionarEpisDaBiblioteca, adicionarItem } from "./actions";
@@ -53,11 +54,15 @@ export default async function EpiPage({ searchParams }: Props) {
     <div>
       <h1 className="titulo">EPI</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Cadastre os EPIs com CA, diga quais cargos precisam de cada um e registre as entregas com assinatura.
+        Adicione EPIs pelo catálogo de CAs ou cadastre à mão com CA, diga quais cargos precisam de cada um e registre as entregas com assinatura.
       </p>
       <Erro mensagem={erro} />
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/app/epi/catalogo" className="rounded-xl border border-emerald-200 bg-emerald-50 shadow-sm p-4 hover:border-emerald-600">
+          <p className="font-semibold">Catálogo de CAs</p>
+          <p className="text-sm text-slate-600">Busque o CA e adicione o EPI já preenchido</p>
+        </Link>
         <Link href="/app/epi/entregas" className="rounded-xl border border-slate-200 bg-white shadow-sm p-4 hover:border-emerald-600">
           <p className="font-semibold">Registrar entrega</p>
           <p className="text-sm text-slate-600">Ficha de EPI com assinatura do trabalhador</p>
@@ -95,6 +100,17 @@ export default async function EpiPage({ searchParams }: Props) {
         <label className="text-sm">
           Trocar a cada (dias)
           <input name="troca" type="number" min={1} className="input mt-1" placeholder="90" />
+        </label>
+        <label className="text-sm">
+          Categoria (NR-6)
+          <select name="categoria" defaultValue="" className="input mt-1">
+            <option value="">—</option>
+            {Object.entries(CATEGORIAS_EPI).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </label>
+        <label className="text-sm sm:col-span-2">
+          Finalidade / proteção
+          <input name="finalidade" className="input mt-1" placeholder="Proteção das mãos contra agentes abrasivos e escoriantes" />
         </label>
         <label className="text-sm">
           Estoque inicial

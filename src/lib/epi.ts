@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 export const MOTIVOS: Record<string, string> = {
   primeira: "Primeira entrega",
   troca: "Troca por desgaste/prazo",
@@ -69,4 +70,36 @@ export function calcularPendencias(
     }
   }
   return lista;
+}
+
+export const MOTIVOS_DEVOLUCAO: Record<string, string> = {
+  desgaste: "Desgaste",
+  dano: "Dano",
+  perda: "Perda",
+  desligamento: "Desligamento",
+  troca_tamanho: "Troca de tamanho",
+  outro: "Outro",
+};
+
+/** Campos da entrega do SQL 0056, lidos à parte para a tela não quebrar se o SQL ainda não rodou. */
+export type ExtraEntrega = {
+  id: string;
+  size: string | null;
+  use_until: string | null;
+  returned_on: string | null;
+  return_reason: string | null;
+  returned_to_stock: boolean;
+  replaces_id: string | null;
+  ca_status: string | null;
+};
+export async function extrasDasEntregas(
+  supabase: SupabaseClient,
+  ids: string[],
+): Promise<Map<string, ExtraEntrega>> {
+  if (!ids.length) return new Map();
+  const { data, error } = await supabase
+    .from("ppe_deliveries")
+    .select("id, size, use_until, returned_on, return_reason, returned_to_stock, replaces_id, ca_status")
+    .in("id", ids.slice(0, 500));
+  return new Map(error ? [] : ((data ?? []) as ExtraEntrega[]).map((e) => [e.id, e]));
 }
