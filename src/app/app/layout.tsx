@@ -5,7 +5,7 @@ import { sair } from "@/app/entrar/actions";
 import { Sidebar } from "@/components/Sidebar";
 import { BotaoTema } from "@/components/Tema";
 import { type Aviso, Topbar } from "@/components/Topbar";
-import { hoje, somarDias } from "@/lib/datas";
+import { hoje } from "@/lib/datas";
 import { liberado, modulosLiberados } from "@/lib/modulos";
 import { ehAdministrador } from "@/lib/nav";
 import { ehEquipe, inicioDoPerfil, requireOrg, testeVencido, trialDaysLeft } from "@/lib/org";
@@ -17,38 +17,17 @@ async function avisos(orgId: string, modulos: string[]): Promise<Aviso[]> {
   const h = hoje();
   const conta = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
   const base = (t: string) => supabase.from(t).select("id", { count: "exact", head: true }).eq("organization_id", orgId);
-  const ambiente = liberado(modulos, "meio_ambiente");
-  const [atrasadas, docs, aprs, pts, legais, licencas, condicionantes] = await Promise.all([
+  const [atrasadas, aprs, pts] = await Promise.all([
     liberado(modulos, "acoes")
       ? conta(base("actions").not("status", "in", "(concluida,cancelada)").lt("due_date", h))
       : 0,
-    liberado(modulos, "documentos")
-      ? conta(base("documents").gte("valid_until", h).lte("valid_until", somarDias(h, 30)))
-      : 0,
     liberado(modulos, "apr_pt") ? conta(base("aprs").eq("status", "aguardando_aprovacao")) : 0,
     liberado(modulos, "apr_pt") ? conta(base("work_permits").eq("status", "solicitada")) : 0,
-    liberado(modulos, "requisitos_legais")
-      ? conta(base("legal_requirements").eq("applicable", true).in("status", ["nao_atende", "atende_parcial"]))
-      : 0,
-    ambiente
-      ? supabase
-          .from("env_licenses")
-          .select("valid_until, renewal_days")
-          .eq("organization_id", orgId)
-          .is("renewal_requested_on", null)
-          .not("valid_until", "is", null)
-          .then(({ data }) => (data ?? []).filter((l) => somarDias(l.valid_until, -l.renewal_days) <= h).length)
-      : 0,
-    ambiente ? conta(base("license_conditions").eq("done", false).lt("next_due_on", h)) : 0,
   ]);
   return [
     { texto: "ações atrasadas", href: "/app/acoes/todas", n: atrasadas, grave: true },
-    { texto: "documentos vencem em 30 dias", href: "/app/documentos", n: docs },
     { texto: "APRs aguardando aprovação", href: "/app/apr", n: aprs },
     { texto: "PTs aguardando liberação", href: "/app/pt", n: pts },
-    { texto: "requisitos legais com pendência", href: "/app/requisitos?situacao=nao_atende", n: legais, grave: true },
-    { texto: "licenças vencidas ou na hora de pedir renovação", href: "/app/ambiente/licencas", n: licencas, grave: true },
-    { texto: "condicionantes atrasadas", href: "/app/ambiente/licencas", n: condicionantes, grave: true },
   ];
 }
 

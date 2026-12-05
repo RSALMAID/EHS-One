@@ -21,7 +21,7 @@ const PERFIS: Record<string, { nome: string; texto: string }> = {
   consultor: { nome: "Consultor", texto: "a Gestão, como apoio externo" },
   executivo: { nome: "Executivo", texto: "só o Painel de indicadores" },
   trabalhador: { nome: "Trabalhador", texto: "só o Meu EHS" },
-  contratada: { nome: "Contratada", texto: "só o portal da própria empresa terceira" },
+  contratada: { nome: "Contratada", texto: "sem acesso na V1 (portal de terceiros retirado)" },
 };
 
 type Props = { searchParams: Promise<{ erro?: string }> };
@@ -130,7 +130,7 @@ export default async function EmpresaPage({ searchParams }: Props) {
                   ))}
                 </select>
                 <span className="mt-1 block text-xs text-slate-500">
-                  Está na tabela de CNAE da NR-04. É a base do dimensionamento da CIPA e do SESMT.
+                  Está na tabela de CNAE da NR-04. Define o grau de risco da empresa.
                 </span>
               </label>
             </>

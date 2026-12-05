@@ -35,7 +35,6 @@ type Apr = {
   review_notes: string | null;
   sectors: { name: string } | null;
   equipment_tag: string | null;
-  contractor_id: string | null;
   window_start: string | null;
   window_end: string | null;
   simultaneous_activities: string | null;
@@ -43,7 +42,6 @@ type Apr = {
   matrix_version: string;
   revision: number;
   revision_reason: string | null;
-  contractors: { name: string } | null;
   blocos: Blocos | null;
 };
 type Etapa = {
@@ -76,10 +74,10 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
   const org = await requireOrg();
   const supabase = await createClient();
   const user = await usuarioLogado();
-  const [{ data }, { data: etapas }, { data: assinaturas }, { data: pessoas }, { data: pts }, { data: revs }, { data: contratadas }] = await Promise.all([
+  const [{ data }, { data: etapas }, { data: assinaturas }, { data: pessoas }, { data: pts }, { data: revs }] = await Promise.all([
     supabase
       .from("aprs")
-      .select("id, number, title, location, planned_on, description, status, created_by, reviewed_at, review_notes, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, matrix_version, revision, revision_reason, blocos, sectors(name), contractors(name)")
+      .select("id, number, title, location, planned_on, description, status, created_by, reviewed_at, review_notes, equipment_tag, window_start, window_end, simultaneous_activities, interfaces, matrix_version, revision, revision_reason, blocos, sectors(name)")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("apr_steps").select("*").eq("apr_id", id).order("position"),
@@ -87,7 +85,6 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
     supabase.rpc("worker_directory", { p_org: org.id }),
     supabase.from("work_permits").select("id, number, kind, status").eq("apr_id", id),
     supabase.from("apr_revisions").select("revision, reason, approved_at, hash, snapshot").eq("apr_id", id).order("revision"),
-    supabase.from("contractors").select("id, name").eq("organization_id", org.id).eq("active", true).order("name"),
   ]);
   if (!data) notFound();
   const apr = data as unknown as Apr;
@@ -132,7 +129,6 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
         <div><dt className="inline text-slate-400">Revisão vigente: </dt><dd className="inline">{apr.revision ? `R${apr.revision}` : "ainda não aprovada"}</dd></div>
         <div><dt className="inline text-slate-400">Início da vigência: </dt><dd className="inline">{apr.window_start ? dataHora(apr.window_start) : "não informada"}</dd></div>
         {apr.equipment_tag && <div><dt className="inline text-slate-400">Ativo: </dt><dd className="inline">{apr.equipment_tag}</dd></div>}
-        {apr.contractors && <div><dt className="inline text-slate-400">Executante: </dt><dd className="inline">{apr.contractors.name}</dd></div>}
         {apr.simultaneous_activities && <div><dt className="inline text-slate-400">Atividades simultâneas: </dt><dd className="inline">{apr.simultaneous_activities}</dd></div>}
         {apr.interfaces && <div><dt className="inline text-slate-400">Interfaces: </dt><dd className="inline">{apr.interfaces}</dd></div>}
         <div className="col-span-full">
@@ -160,13 +156,6 @@ export async function AprDetalhe({ id, base, erro, comparar }: { id: string; bas
             <label>Local exato<input name="local" defaultValue={apr.location ?? ""} className="input mt-1" /></label>
             <label>Início da vigência<input name="janela_inicio" type="datetime-local" defaultValue={paraInput(apr.window_start)} className="input mt-1" /></label>
             <label>Ativo (TAG)<input name="ativo" defaultValue={apr.equipment_tag ?? ""} className="input mt-1" /></label>
-            <label className="lg:col-span-2">
-              Empresa executante
-              <select name="executante" defaultValue={apr.contractor_id ?? ""} className="input mt-1">
-                <option value="">Própria empresa</option>
-                {(contratadas ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </label>
             <label className="col-span-full">Descrição e limites da tarefa<textarea name="descricao" rows={2} defaultValue={apr.description ?? ""} className="input mt-1" /></label>
             <label>Atividades simultâneas<input name="simultaneas" defaultValue={apr.simultaneous_activities ?? ""} className="input mt-1" /></label>
             <label>Interfaces<input name="interfaces" defaultValue={apr.interfaces ?? ""} className="input mt-1" /></label>

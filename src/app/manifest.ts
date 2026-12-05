@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "EHS One · Meu EHS",
     short_name: "Meu EHS",
-    description: "Seus EPIs, treinamentos e saúde ocupacional no celular.",
+    description: "Seus EPIs, APR, PT, ações e relatos de segurança no celular.",
     start_url: "/meu",
     scope: "/",
     display: "standalone",

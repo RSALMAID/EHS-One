@@ -25,10 +25,9 @@ export default async function AprsPage({ searchParams }: Props) {
   const org = await requireOrg();
   const supabase = await createClient();
   const user = await usuarioLogado();
-  const [aprs, setores, { data: contratadas }] = await Promise.all([
+  const [aprs, setores] = await Promise.all([
     consultarAprs(supabase, org.id, user?.id ?? "", org.workerId, f),
     opcoesSetor(org.id),
-    supabase.from("contractors").select("id, name").eq("organization_id", org.id).eq("active", true).order("name"),
   ]);
   const chip = (ativo: boolean) =>
     `rounded-full border px-3 py-1 ${ativo ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300"}`;
@@ -50,7 +49,7 @@ export default async function AprsPage({ searchParams }: Props) {
       <details id="novo" className="mt-4 scroll-mt-20">
         <summary className="cursor-pointer text-sm font-medium text-emerald-800">+ Nova APR</summary>
         <div className="mt-2">
-          <NovaApr setores={setores} voltar="/app/apr" contratadas={(contratadas ?? []).map((c) => ({ id: c.id, label: c.name }))} />
+          <NovaApr setores={setores} voltar="/app/apr" />
         </div>
       </details>
 

@@ -11,7 +11,7 @@ export type AssinaturaRegistro = {
 };
 
 /** Assinaturas desenhadas (0023) dos registros pedidos, por id do registro. Vazio sem a 0023. */
-export async function assinaturasDe(tipo: "tarefa" | "epi" | "treinamento", ids: string[]) {
+export async function assinaturasDe(tipo: "tarefa" | "epi", ids: string[]) {
   const mapa = new Map<string, AssinaturaRegistro>();
   if (!ids.length) return mapa;
   const supabase = await createClient();
@@ -33,6 +33,3 @@ export async function temAssinaturaDesenhada() {
 
 export const DECLARACAO_EPI =
   "Declaro que recebi este EPI gratuitamente, fui orientado sobre o uso correto, guarda e conservação, e me comprometo a usá-lo e a comunicar qualquer dano (NR-6).";
-
-export const DECLARACAO_TREINAMENTO =
-  "Declaro que participei deste treinamento, com o conteúdo e a carga horária informados.";

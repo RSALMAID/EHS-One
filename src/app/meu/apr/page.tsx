@@ -13,12 +13,11 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
   const { erro } = await searchParams;
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: aprs }, { data: pts }, { data: pendentes }, setores, { data: contratadas }] = await Promise.all([
+  const [{ data: aprs }, { data: pts }, { data: pendentes }, setores] = await Promise.all([
     supabase.from("aprs").select("id, number, title, status").eq("organization_id", org.id).neq("status", "encerrada").order("number", { ascending: false }).limit(30),
     supabase.from("work_permits").select("id, number, kind, status").eq("organization_id", org.id).in("status", ["solicitada", "liberada"]).order("number", { ascending: false }).limit(30),
     supabase.from("task_signatures").select("id").eq("worker_id", org.workerId ?? "").is("signed_at", null),
     opcoesSetor(org.id),
-    supabase.from("contractors").select("id, name").eq("organization_id", org.id).eq("active", true).order("name"),
   ]);
   const aprovadas = (aprs ?? []).filter((a) => a.status === "aprovada");
 
@@ -65,7 +64,7 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
       <details className="mt-6">
         <summary className="btn w-full">+ Nova APR</summary>
         <div className="mt-2">
-          <NovaApr setores={setores} voltar="/meu/apr" contratadas={(contratadas ?? []).map((c) => ({ id: c.id, label: c.name }))} />
+          <NovaApr setores={setores} voltar="/meu/apr" />
         </div>
       </details>
       <details className="mt-3">

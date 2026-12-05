@@ -40,7 +40,6 @@ function cabecalhoApr(formData: FormData) {
     location: campo(formData, "local"),
     description: campo(formData, "descricao"),
     equipment_tag: campo(formData, "ativo"),
-    contractor_id: campo(formData, "executante"),
     window_start: deLocal(campo(formData, "janela_inicio")),
     window_end: null, // vigência só tem a data de início (pedido do Raul, 04/12)
     simultaneous_activities: campo(formData, "simultaneas"),
@@ -83,7 +82,6 @@ export async function criarApr(formData: FormData) {
       title: titulo,
       ...cabecalhoApr(formData),
       planned_on: campo(formData, "data") ?? undefined,
-      front_id: campo(formData, "frente"),
       created_by: user.id,
     })
     .select("id")
