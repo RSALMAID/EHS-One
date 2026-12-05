@@ -11,7 +11,7 @@ const DESCRICAO: Record<string, string> = {
   "/app/cargos": "Funções, riscos, exames, EPIs e treinamentos exigidos",
   "/app/trabalhadores": "Cadastro, vínculo, líder, convite ao Meu EHS e carteirinha",
   "/app/contratadas": "Empresas terceiras, documentos, funcionários e liberação",
-  "/app/permissoes": "Quem aprova e finaliza APR, trata recusas, gere frentes e valida modelos",
+  "/app/permissoes": "Quem aprova e finaliza APR e quem valida modelos",
 };
 
 /** Tela à parte dos cadastros da empresa, só para quem tem perfil administrador. */
