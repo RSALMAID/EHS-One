@@ -1,23 +1,10 @@
 import Link from "next/link";
 import { Erro } from "@/components/Erro";
-import { calcularPendencias, dataBR, diasAte, hoje, situacaoCA, somarDias, type Entrega, type Item, type Trabalhador } from "@/lib/epi";
+import { calcularPendencias, dataBR, diasAte, situacaoCA, type Entrega, type Item, type Trabalhador } from "@/lib/epi";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
-import { criarAcaoEpi } from "../actions";
 
 type Props = { searchParams: Promise<{ erro?: string }> };
-
-function BotaoAcao({ item, problema, acao }: { item: string; problema: string; acao: string }) {
-  return (
-    <form action={criarAcaoEpi}>
-      <input type="hidden" name="item" value={item} />
-      <input type="hidden" name="problema" value={problema} />
-      <input type="hidden" name="acao" value={acao} />
-      <input type="hidden" name="prazo" value={somarDias(hoje(), 7)} />
-      <button className="text-xs text-emerald-700 hover:underline">Criar ação</button>
-    </form>
-  );
-}
 
 export default async function PendenciasPage({ searchParams }: Props) {
   const { erro } = await searchParams;
@@ -60,11 +47,6 @@ export default async function PendenciasPage({ searchParams }: Props) {
             </span>
             <span className="flex gap-3">
               <Link href={entregar(p.trabalhador.id, p.item.id)} className="text-xs text-emerald-700 hover:underline">Entregar</Link>
-              <BotaoAcao
-                item={p.item.id}
-                problema={`${p.trabalhador.full_name} sem ${p.item.name} (EPI obrigatório do cargo)`}
-                acao={`Entregar ${p.item.name} e registrar na ficha de EPI`}
-              />
             </span>
           </li>
         ))}
@@ -100,11 +82,6 @@ export default async function PendenciasPage({ searchParams }: Props) {
                 <Link href={`/app/epi/${i.id}`} className="underline">{i.name}</Link> · CA {i.ca_number ?? "—"} ·{" "}
                 <span className={ca.classe}>{ca.texto}</span>
               </span>
-              <BotaoAcao
-                item={i.id}
-                problema={`${i.name}: ${ca.texto} (CA ${i.ca_number ?? "sem número"})`}
-                acao="Comprar EPI com CA válido ou atualizar o CA no cadastro"
-              />
             </li>
           );
         })}

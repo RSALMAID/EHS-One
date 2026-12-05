@@ -19,6 +19,7 @@ export const NOME_TABELA: Record<string, string> = {
   action_plans: "Plano de ação",
   actions: "Ação",
   action_evidences: "Evidência de ação",
+  action_due_changes: "Ação: mudança de prazo",
   ppe_items: "EPI",
   ppe_deliveries: "Entrega de EPI",
   ppe_job_roles: "EPI por cargo",

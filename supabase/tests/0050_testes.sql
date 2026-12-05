@@ -73,7 +73,7 @@ select pg_temp.ok((select count(*) from public.modules where code <> 'inspecoes'
 select pg_temp.como(pg_temp.id('uB'));
 insert into public.events (id, organization_id, kind, occurred_at, description)
   values (pg_temp.id('evB'), pg_temp.id('orgB'), 'desvio_seguranca', now(), 'Desvio fictício B');
-insert into public.actions (id, organization_id, problem, action) values (pg_temp.id('acB'), pg_temp.id('orgB'), 'Problema B', 'Ação B');
+insert into public.actions (id, organization_id, origin, problem, action) values (pg_temp.id('acB'), pg_temp.id('orgB'), 'pgr', 'Problema B', 'Ação B');
 
 select pg_temp.como(pg_temp.id('uA'));
 insert into public.events (id, organization_id, kind, occurred_at, description)

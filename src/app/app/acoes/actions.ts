@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { nomeArquivo } from "@/lib/acoes";
-import { campo, seErro } from "@/lib/form";
+import { nomeArquivo, ORIGENS_V1 } from "@/lib/acoes";
+import { campo, seErro, traduzErro, voltaSegura } from "@/lib/form";
 import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +27,7 @@ export async function criarPlano(formData: FormData) {
       organization_id: org.id,
       title: titulo,
       objective: campo(formData, "objetivo"),
-      origin: String(formData.get("origem") ?? "outro"),
+      origin: ORIGENS_V1[String(formData.get("origem"))] ? String(formData.get("origem")) : "pgr",
       owner_id: campo(formData, "dono"),
       due_date: campo(formData, "prazo"),
     })
@@ -50,7 +50,6 @@ export async function salvarPlano(formData: FormData) {
       objective: campo(formData, "objetivo"),
       owner_id: campo(formData, "dono"),
       due_date: campo(formData, "prazo"),
-      status: String(formData.get("status")),
     })
     .eq("id", id);
   seErro(plano(id), error);
@@ -68,7 +67,7 @@ export async function criarAcao(formData: FormData) {
   const { error } = await supabase.from("actions").insert({
     organization_id: org.id,
     plan_id: planoId,
-    origin: p?.origin ?? "outro",
+    origin: p?.origin ?? "pgr",
     origin_ref: p?.origin_ref ?? null,
     problem: problema,
     action: acao,
@@ -80,35 +79,85 @@ export async function criarAcao(formData: FormData) {
   atualizar();
 }
 
-export async function mudarStatus(formData: FormData) {
+const semFuncao = (e: { code?: string; message: string } | null) =>
+  !!e && (e.code === "PGRST202" || /could not find the function/i.test(e.message));
+
+/** Muda a situação pelo servidor (SQL 0060). Sem o SQL, cai na gravação antiga da situação (quando houver). */
+async function fluxo(formData: FormData, funcao: string, args: Record<string, unknown>, antigo?: string) {
   await requireOrg();
-  const status = String(formData.get("status"));
-  const volta = String(formData.get("voltar") || PATH);
+  const id = String(formData.get("id"));
+  const volta = voltaSegura(formData.get("voltar"), PATH);
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("actions")
-    .update({ status, closed_at: status === "concluida" ? new Date().toISOString() : null })
-    .eq("id", String(formData.get("id")));
-  seErro(volta, error);
+  const { error } = await supabase.rpc(funcao, { p_id: id, ...args });
+  if (semFuncao(error)) {
+    if (!antigo) erro(volta, "Esta ação precisa do SQL 0060 rodado no banco.");
+    const { error: e2 } = await supabase
+      .from("actions")
+      .update({ status: antigo, closed_at: antigo === "concluida" || antigo === "cancelada" ? new Date().toISOString() : null })
+      .eq("id", id);
+    seErro(volta, e2);
+  } else if (error) {
+    erro(volta, traduzErro(error.message));
+  }
   atualizar();
+  redirect(volta);
 }
 
+const erro = (volta: string, msg: string): never => redirect(`${volta}${volta.includes("?") ? "&" : "?"}erro=${encodeURIComponent(msg)}`);
+
+export async function iniciarAcao(formData: FormData) {
+  await fluxo(formData, "iniciar_acao", {}, "em_andamento");
+}
+export async function enviarParaValidacao(formData: FormData) {
+  await fluxo(formData, "submit_action", { p_note: campo(formData, "nota") }, "aguardando_validacao");
+}
+export async function validarAcao(formData: FormData) {
+  await fluxo(formData, "validar_acao", {}, "concluida");
+}
+export async function devolverAcao(formData: FormData) {
+  await fluxo(formData, "devolver_acao", { p_motivo: campo(formData, "motivo") ?? "" }, "em_andamento");
+}
+export async function cancelarAcao(formData: FormData) {
+  await fluxo(formData, "cancelar_acao", { p_motivo: campo(formData, "motivo") ?? "" }, "cancelada");
+}
+export async function reabrirAcao(formData: FormData) {
+  await fluxo(formData, "reabrir_acao", { p_motivo: campo(formData, "motivo") ?? "" });
+}
+export async function reprogramarAcao(formData: FormData) {
+  await fluxo(formData, "reprogramar_acao", { p_prazo: campo(formData, "prazo"), p_motivo: campo(formData, "motivo") ?? "" });
+}
+
+/** Eficácia pelo servidor (SQL 0060): não eficaz gera ação nova ligada. Sem o SQL, a gravação antiga. */
 export async function avaliarEficacia(formData: FormData) {
   await requireOrg();
-  const volta = String(formData.get("voltar") || PATH);
+  const volta = voltaSegura(formData.get("voltar"), PATH);
+  const id = String(formData.get("id"));
   const supabase = await createClient();
-  const user = await usuarioLogado();
-  const { error } = await supabase
-    .from("actions")
-    .update({
-      efficacy_result: String(formData.get("resultado")),
-      efficacy_notes: campo(formData, "obs"),
-      efficacy_checked_at: new Date().toISOString(),
-      efficacy_checked_by: user?.id,
-    })
-    .eq("id", String(formData.get("id")));
-  seErro(volta, error);
+  const resultado = String(formData.get("resultado"));
+  const { error } = await supabase.rpc("avaliar_eficacia", {
+    p_id: id,
+    p_resultado: resultado,
+    p_obs: campo(formData, "obs") ?? "",
+    p_nova_acao: campo(formData, "nova_acao"),
+    p_prazo: campo(formData, "nova_prazo"),
+  });
+  if (semFuncao(error)) {
+    const user = await usuarioLogado();
+    const { error: e2 } = await supabase
+      .from("actions")
+      .update({
+        efficacy_result: resultado,
+        efficacy_notes: campo(formData, "obs"),
+        efficacy_checked_at: new Date().toISOString(),
+        efficacy_checked_by: user?.id,
+      })
+      .eq("id", id);
+    seErro(volta, e2);
+  } else if (error) {
+    erro(volta, traduzErro(error.message));
+  }
   atualizar();
+  redirect(volta);
 }
 
 /** Evidência: texto e/ou arquivo (foto, PDF) guardado no bucket "evidencias". */
@@ -134,7 +183,7 @@ export async function adicionarEvidencia(formData: FormData) {
     file_path: caminho,
     file_name: temArquivo ? arquivo.name : null,
   });
-  seErro(volta, error);
+  if (error) erro(volta, traduzErro(error.message));
   atualizar();
 }
 
@@ -143,6 +192,6 @@ export async function removerEvidencia(formData: FormData) {
   const volta = String(formData.get("voltar") || PATH);
   const supabase = await createClient();
   const { error } = await supabase.from("action_evidences").delete().eq("id", String(formData.get("id")));
-  seErro(volta, error);
+  if (error) erro(volta, traduzErro(error.message));
   atualizar();
 }

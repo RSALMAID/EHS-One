@@ -10,7 +10,7 @@ import { dataHora } from "@/lib/apr";
 import { requireOrg, usuarioLogado } from "@/lib/org";
 import { registrarAcesso } from "@/lib/acessos";
 import { createClient } from "@/lib/supabase/server";
-import { assinarInspecao, excluirInspecao, reabrirInspecao, salvarRespostas } from "@/app/app/inspecoes/actions";
+import { assinarInspecao, criarAcaoChecklist, excluirInspecao, reabrirInspecao, salvarRespostas } from "@/app/app/inspecoes/actions";
 import { podeAprovar } from "@/lib/apr";
 
 
@@ -90,6 +90,14 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
   const concluida = i.status === "concluida";
   const equipe = podeAprovar(org.role);
   const editavel = !concluida && (equipe || i.created_by === user?.id);
+  // Ações do checklist (origem "Checklist", SQL 0060): só a gestão cria, pela Gestão.
+  const gestaoAcoes = base === "/app" && concluida && ["proprietario", "admin_ehs", "gestor"].includes(org.role);
+  const [{ data: pessoasAcao }, { data: acoesChecklist }] = gestaoAcoes
+    ? await Promise.all([
+        supabase.from("workers").select("id, full_name").eq("organization_id", org.id).eq("active", true).order("full_name"),
+        supabase.from("actions").select("id, number, action, status").eq("origin", "inspecao").eq("origin_ref", i.id).order("number"),
+      ])
+    : [{ data: [] }, { data: [] }];
   const assinaturas = (ass ?? []) as Assinatura[];
   const assinada = assinaturas.length > 0;
   const papeis = i.checklist_templates?.signature_roles?.length ? i.checklist_templates.signature_roles : ["Inspetor"];
@@ -149,7 +157,9 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
               : "Inspeção concluída, sem itens com “Não”."
             : ok === "assinada"
               ? "Assinatura registrada."
-              : "Respostas salvas."}
+              : ok === "acao"
+                ? "Ação criada no plano deste checklist."
+                : "Respostas salvas."}
         </p>
       )}
 
@@ -293,6 +303,33 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
               </div>
             </form>
           )}
+        </section>
+      )}
+
+      {gestaoAcoes && (
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm print:hidden">
+          <p className="font-semibold">Ações deste checklist</p>
+          {(acoesChecklist ?? []).length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-slate-700">
+              {(acoesChecklist ?? []).map((a) => (
+                <li key={a.id}>#{String(a.number).padStart(4, "0")} · {a.action} ({a.status.replace("_", " ")})</li>
+              ))}
+            </ul>
+          )}
+          <form action={criarAcaoChecklist} className="mt-2 grid gap-2 sm:grid-cols-2">
+            <input type="hidden" name="id" value={i.id} />
+            <label>Problema<input name="problema" required className="input mt-1" placeholder="Extintor com carga vencida" /></label>
+            <label>Ação<input name="acao" required className="input mt-1" placeholder="Recarregar o extintor" /></label>
+            <label>
+              Responsável
+              <select name="responsavel" className="input mt-1" defaultValue="">
+                <option value="">—</option>
+                {(pessoasAcao ?? []).map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              </select>
+            </label>
+            <label>Prazo<input name="prazo" type="date" className="input mt-1" /></label>
+            <div><button className="btn-ghost">Criar ação</button></div>
+          </form>
         </section>
       )}
 

@@ -3,6 +3,7 @@ import { encerrada, numero, prazo } from "@/lib/acoes";
 import { dataBR } from "@/lib/datas";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
+import { lerFluxoAcoes } from "@/lib/acaoFluxo";
 import { enviarAcao } from "../actions";
 
 type Props = { searchParams: Promise<{ erro?: string; ok?: string }> };
@@ -17,6 +18,8 @@ export default async function MinhasAcoes({ searchParams }: Props) {
     .eq("responsible_id", org.workerId!)
     .order("due_date", { ascending: true, nullsFirst: false });
   const acoes = data ?? [];
+  // Motivo de devolução (SQL 0060), lido à parte.
+  const fluxo = await lerFluxoAcoes(supabase, acoes.map((a) => a.id));
   const abertas = acoes.filter((a) => a.status === "aberta" || a.status === "em_andamento");
   const outras = acoes.filter((a) => !(a.status === "aberta" || a.status === "em_andamento"));
 
@@ -39,9 +42,13 @@ export default async function MinhasAcoes({ searchParams }: Props) {
               <p className="mt-1 font-medium">{a.action}</p>
               <p className="text-slate-600">{a.problem}</p>
               {a.evidence_required && <p className="mt-1 text-xs text-slate-500">Evidência pedida: {a.evidence_required}</p>}
+              {fluxo?.get(a.id)?.return_reason && (
+                <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-900">Devolvida pela gestão: {fluxo.get(a.id)!.return_reason}</p>
+              )}
               <textarea name="nota" rows={2} className="input mt-3" placeholder="O que você fez" />
+              <p className="mt-1 text-xs text-slate-500">Para enviar, escreva o que fez ou anexe uma foto (pelo menos um dos dois).</p>
               <label className="mt-2 block text-xs text-slate-600">
-                Foto (opcional)
+                Foto
                 <input name="foto" type="file" accept="image/*" capture="environment" className="mt-1 block text-xs" />
               </label>
               <button className="btn mt-3 w-full py-3">Concluí, enviar para validação</button>

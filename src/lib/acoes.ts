@@ -2,8 +2,8 @@ import { hoje, somarDias } from "./datas";
 
 export const ORIGENS: Record<string, string> = {
   pgr: "PGR",
-  inspecao: "Inspeção",
-  ocorrencia: "Ocorrência",
+  inspecao: "Checklist",
+  ocorrencia: "Evento",
   auditoria: "Auditoria",
   ergonomia: "Ergonomia",
   dds: "DDS",
@@ -14,6 +14,13 @@ export const ORIGENS: Record<string, string> = {
   cipa: "CIPA",
   vencimento: "Vencimento",
   outro: "Outro",
+};
+
+/** Origens das ações novas na V1 (pedido do Raul, 05/12): eventos, checklists e inventário de riscos. */
+export const ORIGENS_V1: Record<string, string> = {
+  ocorrencia: "Evento (acidente, incidente, desvio)",
+  inspecao: "Checklist",
+  pgr: "Inventário de riscos (PGR)",
 };
 
 export const STATUS_ACAO: Record<string, string> = {

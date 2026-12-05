@@ -342,3 +342,26 @@ export async function enviarChecklistGuardado(
   revalidatePath("/app/eventos", "layout");
   return { ok: true, id: res.id, repetido: res.repetido, desvios: res.desvios ?? 0 };
 }
+
+/** Ação nascida do checklist (origem "Checklist"): entra no plano deste checklist, na Gestão › Plano de ação. */
+export async function criarAcaoChecklist(formData: FormData) {
+  const org = await requireOrg();
+  const id = String(formData.get("id"));
+  const volta = `/app/inspecoes/${id}`;
+  const problema = String(formData.get("problema") ?? "").trim();
+  const acao = String(formData.get("acao") ?? "").trim();
+  if (!problema || !acao) redirect(`${volta}?erro=${encodeURIComponent("Preencha o problema e a ação.")}`);
+  const supabase = await createClient();
+  const { error } = await supabase.from("actions").insert({
+    organization_id: org.id,
+    origin: "inspecao",
+    origin_ref: id,
+    problem: problema,
+    action: acao,
+    responsible_id: String(formData.get("responsavel") ?? "") || null,
+    due_date: String(formData.get("prazo") ?? "") || null,
+  });
+  if (error) redirect(`${volta}?erro=${encodeURIComponent(error.message)}`);
+  revalidatePath("/app/acoes", "layout");
+  redirect(`${volta}?ok=acao`);
+}
