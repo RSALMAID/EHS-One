@@ -90,16 +90,24 @@ select public.sign_task(pg_temp.id('sR'), 'teste');
 -- bloco incompleto trava
 select pg_temp.como(pg_temp.id('u_autor'));
 update public.aprs set blocos = jsonb_set(blocos, '{limitacoes,escopo}', 'false') where id = pg_temp.id('apr');
+select pg_temp.como(pg_temp.id('u_emit')); -- desde a 0047 só quem assinou finaliza
 select pg_temp.falha(format($c$select public.finalize_apr('%s')$c$, pg_temp.id('apr')), 'condição pessoal "Não" trava a finalização', 'condições pessoais');
+select pg_temp.como(pg_temp.id('u_autor'));
 update public.aprs set blocos = jsonb_set(blocos, '{limitacoes,escopo}', 'true') where id = pg_temp.id('apr');
 update public.aprs set blocos = blocos #- '{perigos,quimico}' where id = pg_temp.id('apr');
+select pg_temp.como(pg_temp.id('u_emit')); -- desde a 0047 só quem assinou finaliza
 select pg_temp.falha(format($c$select public.finalize_apr('%s')$c$, pg_temp.id('apr')), 'perigo sem resposta trava a finalização', 'quimico');
+select pg_temp.como(pg_temp.id('u_autor'));
 update public.aprs set blocos = jsonb_set(blocos, '{perigos,quimico}', '{"presente":true,"riscos":[],"controles":[]}') where id = pg_temp.id('apr');
+select pg_temp.como(pg_temp.id('u_emit')); -- desde a 0047 só quem assinou finaliza
 select pg_temp.falha(format($c$select public.finalize_apr('%s')$c$, pg_temp.id('apr')), 'perigo presente sem risco trava', 'sem risco');
+select pg_temp.como(pg_temp.id('u_autor'));
 update public.aprs set blocos = jsonb_set(blocos, '{perigos,quimico}', '{"presente":false,"riscos":[],"controles":[]}') where id = pg_temp.id('apr');
 
 -- finaliza
+select pg_temp.como(pg_temp.id('u_emit')); -- desde a 0047 só quem assinou finaliza
 select pg_temp.ok(public.finalize_apr(pg_temp.id('apr')) = 1, 'finaliza com as abas completas e as duas assinaturas');
+select pg_temp.como(pg_temp.id('u_autor'));
 select pg_temp.admin();
 select pg_temp.ok((select status::text from public.aprs where id = pg_temp.id('apr')) = 'aprovada'
   and (select revision from public.aprs where id = pg_temp.id('apr')) = 1, 'APR fica finalizada na revisão 1');
