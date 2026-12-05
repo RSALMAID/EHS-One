@@ -12,16 +12,19 @@ export default async function RelatarPage({ searchParams }: Props) {
   const org = await requireOrg();
   const supabase = await createClient();
   const user = await usuarioLogado();
-  const [setores, { data: meus }] = await Promise.all([
-    opcoesSetor(org.id),
-    supabase
-      .from("events")
-      .select("id, number, kind, status, occurred_at")
-      .eq("organization_id", org.id)
-      .eq("reported_by", user!.id)
-      .order("occurred_at", { ascending: false })
-      .limit(20),
-  ]);
+  // Meus relatos pelo banco (SQL 0059: a coluna de quem relatou não é lida pela API); sem o SQL, a consulta antiga.
+  const [setores, rpc] = await Promise.all([opcoesSetor(org.id), supabase.rpc("meus_relatos", { p_org: org.id })]);
+  const meus = (rpc.error
+    ? (
+        await supabase
+          .from("events")
+          .select("id, number, kind, status, occurred_at")
+          .eq("organization_id", org.id)
+          .eq("reported_by", user!.id)
+          .order("occurred_at", { ascending: false })
+          .limit(20)
+      ).data
+    : rpc.data) as { id: string; number: number; kind: string; status: string; occurred_at: string }[] | null;
 
   return (
     <div>

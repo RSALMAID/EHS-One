@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { nomeArquivo } from "@/lib/acoes";
-import { campo, seErro } from "@/lib/form";
+import { campo, seErro, traduzErro } from "@/lib/form";
 import { numeroEvento, TIPOS_EVENTO } from "@/lib/eventos";
 import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -108,13 +108,12 @@ export async function enviarRelatoGuardado(formData: FormData): Promise<{ ok: bo
 export async function salvarEvento(formData: FormData) {
   await requireOrg();
   const id = String(formData.get("id"));
-  const status = String(formData.get("status"));
   const supabase = await createClient();
+  // A situação muda só pelos botões do fluxo (SQL 0059). Sem dados médicos e sem CAT (pedido do Raul, 05/12).
   const { error } = await supabase
     .from("events")
     .update({
       kind: String(formData.get("tipo")),
-      status,
       occurred_at: quando(formData),
       sector_id: campo(formData, "setor"),
       location: campo(formData, "local"),
@@ -124,19 +123,63 @@ export async function salvarEvento(formData: FormData) {
       probability: nota(formData, "probabilidade"),
       risk_type: campo(formData, "tipo_risco"),
       injured_worker_id: campo(formData, "acidentado"),
-      injury_nature: campo(formData, "natureza"),
-      body_part: campo(formData, "parte"),
       lost_days: inteiro(formData, "dias_perdidos"),
       debited_days: inteiro(formData, "dias_debitados"),
-      cat_number: campo(formData, "cat"),
       env_aspect: campo(formData, "aspecto"),
-      closed_at: status === "concluido" ? new Date().toISOString() : null,
       // 0036: o relato original fica guardado; mudar o tipo pede motivo (o banco confere).
       ...(formData.has("motivo_validacao") ? { validation_reason: campo(formData, "motivo_validacao") } : {}),
     })
     .eq("id", id);
   seErro(ev(id), error);
+  // Ligações com PT, APR e risco do PGR (SQL 0059): gravadas à parte para a tela funcionar sem o SQL.
+  if (formData.has("ligacoes")) {
+    const { error: e2 } = await supabase
+      .from("events")
+      .update({ permit_id: campo(formData, "pt"), apr_id: campo(formData, "apr"), risk_id: campo(formData, "risco") })
+      .eq("id", id);
+    if (e2 && !/column|schema cache/i.test(e2.message)) seErro(ev(id), e2);
+  }
   revalidatePath(PATH, "layout");
+}
+
+const semFuncao = (e: { code?: string; message: string } | null) =>
+  !!e && (e.code === "PGRST202" || /could not find the function/i.test(e.message));
+
+/** Muda a situação pelo servidor (SQL 0059). Sem o SQL, cai na gravação antiga da situação. */
+async function fluxo(formData: FormData, funcao: string, args: Record<string, unknown>, antigo?: { status: string; notas?: string }) {
+  await requireOrg();
+  const id = String(formData.get("id"));
+  const supabase = await createClient();
+  const { error } = await supabase.rpc(funcao, { p_id: id, ...args });
+  if (semFuncao(error)) {
+    if (!antigo) redirect(`${ev(id)}?erro=${encodeURIComponent("Esta ação precisa do SQL 0059 rodado no banco.")}`);
+    const fim = ["concluido", "cancelado"].includes(antigo!.status);
+    const { error: e2 } = await supabase
+      .from("events")
+      .update({ status: antigo!.status, closed_at: fim ? new Date().toISOString() : null })
+      .eq("id", id);
+    seErro(ev(id), e2);
+  } else if (error) {
+    redirect(`${ev(id)}?erro=${encodeURIComponent(traduzErro(error.message))}`);
+  }
+  revalidatePath(PATH, "layout");
+  redirect(ev(id));
+}
+
+export async function analisarEvento(formData: FormData) {
+  await fluxo(formData, "analisar_evento", {}, { status: "em_analise" });
+}
+export async function investigarEvento(formData: FormData) {
+  await fluxo(formData, "investigar_evento", {}, { status: "em_investigacao" });
+}
+export async function concluirEvento(formData: FormData) {
+  await fluxo(formData, "concluir_evento", { p_notes: campo(formData, "notas") }, { status: "concluido" });
+}
+export async function cancelarEvento(formData: FormData) {
+  await fluxo(formData, "cancelar_evento", { p_motivo: campo(formData, "motivo") ?? "" }, { status: "cancelado" });
+}
+export async function reabrirEvento(formData: FormData) {
+  await fluxo(formData, "reabrir_evento", { p_motivo: campo(formData, "motivo") ?? "" });
 }
 
 export async function anexarFotos(formData: FormData) {
@@ -160,7 +203,12 @@ export async function salvarInvestigacao(formData: FormData) {
     concluded_at: concluir ? new Date().toISOString() : null,
   });
   seErro(ev(id), error);
-  await supabase.from("events").update({ status: "em_investigacao" }).eq("id", id).in("status", ["relatado", "em_analise"]);
+  // Abrir a investigação leva o evento a "Em investigação" (pelo servidor no SQL 0059; sem ele, gravação direta).
+  const { data: atual } = await supabase.from("events").select("status").eq("id", id).maybeSingle();
+  if (atual && ["relatado", "em_analise"].includes(atual.status)) {
+    const { error: e2 } = await supabase.rpc("investigar_evento", { p_id: id });
+    if (semFuncao(e2)) await supabase.from("events").update({ status: "em_investigacao" }).eq("id", id);
+  }
   revalidatePath(PATH, "layout");
 }
 
