@@ -14,10 +14,11 @@ import {
 } from "./actions";
 
 const PERFIS: Record<string, { nome: string; texto: string }> = {
-  proprietario: { nome: "Proprietário", texto: "tudo, inclusive plano e dados da empresa" },
-  admin_ehs: { nome: "Administrador EHS", texto: "toda a Gestão" },
+  proprietario: { nome: "Proprietário", texto: "tudo, inclusive plano e dados da empresa (entra com verificação em duas etapas)" },
+  admin_ehs: { nome: "Profissional EHS", texto: "toda a Gestão (entra com verificação em duas etapas)" },
+  auditor: { nome: "Auditor", texto: "só consulta a Gestão; não grava nada" },
   gestor: { nome: "Gestor", texto: "a Gestão do dia a dia" },
-  medico: { nome: "Médico do trabalho", texto: "Gestão e saúde ocupacional" },
+  medico: { nome: "Médico do trabalho", texto: "a Gestão (perfil antigo; não é mais oferecido)" },
   consultor: { nome: "Consultor", texto: "a Gestão, como apoio externo" },
   executivo: { nome: "Executivo", texto: "só o Painel de indicadores" },
   trabalhador: { nome: "Trabalhador", texto: "só o Meu EHS" },

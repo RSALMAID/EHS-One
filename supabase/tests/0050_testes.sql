@@ -8,11 +8,14 @@ create function pg_temp.como(u uuid) returns void language plpgsql as $$
 begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', u::text, true);
+  -- desde a 0052 administradores só gravam com MFA: o teste entra como sessão confirmada (aal2)
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'aal', 'aal2')::text, true);
 end $$;
 create function pg_temp.admin() returns void language plpgsql as $$
 begin
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '', true);
 end $$;
 create function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
 begin
@@ -124,7 +127,10 @@ select pg_temp.falha(format($c$select public.sign_record('treinamento', '%s', 'd
 select pg_temp.como(pg_temp.id('uA'));
 insert into public.work_permits (id, organization_id, kind, description, valid_from, valid_until, requested_by)
   values (pg_temp.id('ptA'), pg_temp.id('orgA'), 'altura', 'Serviço fictício', now(), now() + interval '8 hours', pg_temp.id('uA'));
+-- desde a 0049 a PT só muda de situação pelas funções do sistema; aqui o teste faz o papel delas
+select set_config('ehs.pt_rpc', '1', true);
 update public.work_permits set status = 'liberada', issued_by = pg_temp.id('uA'), issued_at = now() where id = pg_temp.id('ptA');
+select set_config('ehs.pt_rpc', '', true);
 select pg_temp.ok(public.new_permit_version(pg_temp.id('ptA'), 'Teste', now(), now() + interval '4 hours') is not null, 'PT ganha nova versão');
 
 select pg_temp.admin();

@@ -8,11 +8,14 @@ create function pg_temp.como(u uuid) returns void language plpgsql as $$
 begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', u::text, true);
+  -- desde a 0052 administradores só gravam com MFA: o teste entra como sessão confirmada (aal2)
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'aal', 'aal2')::text, true);
 end $$;
 create function pg_temp.admin() returns void language plpgsql as $$
 begin
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '', true);
 end $$;
 create function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
 begin
@@ -72,7 +75,10 @@ select public.sign_task(pg_temp.id('sX'), 'teste');
 select pg_temp.como(pg_temp.id('u_gestor'));
 select pg_temp.falha(format($c$select public.new_permit_version('%s', 'x', now(), now() + interval '1 hour')$c$, pg_temp.id('pt')),
   'PT solicitada não ganha nova versão', 'liberada ou encerrada');
+-- desde a 0049 a PT só muda de situação pelas funções do sistema; aqui o teste faz o papel delas
+select set_config('ehs.pt_rpc', '1', true);
 update public.work_permits set status = 'liberada', issued_by = pg_temp.id('u_gestor'), issued_at = now() where id = pg_temp.id('pt');
+select set_config('ehs.pt_rpc', '', true);
 select pg_temp.falha(format($c$update public.work_permits set version = 5 where id = '%s'$c$, pg_temp.id('pt')),
   'versão não muda pela tela', 'Criar nova versão');
 select pg_temp.como(pg_temp.id('u_outro'));
@@ -110,7 +116,9 @@ select pg_temp.falha(format($c$select public.new_permit_version('%s', 'x', now()
 select pg_temp.como(pg_temp.id('u_exec'));
 select public.sign_task((select id from public.task_signatures where permit_id = pg_temp.id('pt2') and worker_id = pg_temp.id('wX')), 'teste');
 select pg_temp.como(pg_temp.id('u_gestor'));
+select set_config('ehs.pt_rpc', '1', true);
 update public.work_permits set status = 'encerrada', closed_at = now() where id = pg_temp.id('pt2');
+select set_config('ehs.pt_rpc', '', true);
 insert into ids select 'pt3', public.new_permit_version(pg_temp.id('pt2'), 'Turno 3', now(), now() + interval '4 hours');
 select pg_temp.admin();
 select pg_temp.ok((select version from public.work_permits where id = pg_temp.id('pt3')) = 3

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { LogoSimbolo } from "@/components/Logo";
 import { usuarioLogado } from "@/lib/org";
+import { mfaOk, telaMfa } from "@/lib/mfa";
 
 /** Área da equipe EHS One: só para administradores da plataforma. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -11,6 +12,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user) redirect("/entrar");
   const { data: admin } = await supabase.rpc("is_platform_admin");
   if (!admin) notFound();
+  if (!(await mfaOk())) redirect(telaMfa("/admin"));
   return (
     <div className="min-h-screen">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">

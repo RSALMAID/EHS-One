@@ -10,7 +10,9 @@ export type Role =
   | "medico"
   | "consultor"
   | "executivo"
-  | "contratada";
+  | "contratada"
+  /** Só consulta a Gestão; o banco recusa qualquer gravação (0052). */
+  | "auditor";
 
 /** Situação comercial da empresa (0051). trial e piloto valem até trialEndsAt. */
 export type StatusEmpresa = "trial" | "piloto" | "ativo" | "suspenso" | "cancelado";
@@ -50,9 +52,14 @@ export function vePainel(role: Role) {
 
 /** Perfis que cada um pode convidar para a equipe (o banco confere de novo pela RLS). */
 export function perfisConvidaveis(role: Role): Role[] {
-  if (role === "proprietario") return ["admin_ehs", "gestor", "medico", "consultor", "executivo"];
-  if (role === "admin_ehs" || role === "gestor") return ["gestor", "medico"];
+  if (role === "proprietario") return ["admin_ehs", "gestor", "auditor", "consultor", "executivo"];
+  if (role === "admin_ehs" || role === "gestor") return ["gestor"];
   return [];
+}
+
+/** Perfis que só entram com a verificação em duas etapas (MFA). */
+export function exigeMfa(role: Role) {
+  return role === "proprietario" || role === "admin_ehs";
 }
 
 /** Tela inicial de cada perfil. */
