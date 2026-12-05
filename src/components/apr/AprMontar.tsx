@@ -10,6 +10,7 @@ import {
 import { numeroApr, podeAprovar } from "@/lib/apr";
 import { urlLogo } from "@/lib/logo";
 import { requireOrg } from "@/lib/org";
+import { registrarAcesso } from "@/lib/acessos";
 import { createClient } from "@/lib/supabase/server";
 import { Participantes, type Assinante } from "./Participantes";
 import { Pictograma } from "./Pictograma";
@@ -56,6 +57,7 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
   const falta = pendencias(apr, b);
   const fotosBrutas = b.energias?.fotos ?? [];
   const assinadas = fotosBrutas.length ? (await supabase.storage.from("evidencias").createSignedUrls(fotosBrutas.map((f) => f.caminho), 3600)).data : null;
+  if (fotosBrutas.length) await registrarAcesso(org.id, "foto", { o: "APR (bloqueio)", id: apr.id, qtd: fotosBrutas.length });
   const fotosBloqueio = fotosBrutas.map((f) => ({ ...f, url: assinadas?.find((a) => a.path === f.caminho)?.signedUrl ?? null }));
   const pendenciasGerais = ([1, 2, 3, 4, 5, 6] as const).flatMap((k) =>
     falta[k].filter((m) => !m.startsWith("Aviso:") || k === 2 || k === 6).map((m) => `${PASSOS[k - 1].nome}: ${m.replace("Aviso: ", "")}`),

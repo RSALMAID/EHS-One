@@ -7,6 +7,7 @@ import { liberado, modulosLiberados } from "@/lib/modulos";
 import { ehEquipe, requireOrg, vePainel } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { planilhaXlsx } from "@/lib/xlsx";
+import { registrarAcesso } from "@/lib/acessos";
 
 /** CSV com ";" e BOM, que o Excel em português abre direto com acentos. */
 function csv(linhas: (string | number | null | undefined)[][]) {
@@ -114,6 +115,7 @@ export async function GET(req: NextRequest) {
     ];
   }
 
+  await registrarAcesso(org.id, "exportacao", { o: `Painel: ${tipo} ${ano}`, linhas: linhas.length - 1 });
   if (formato === "xlsx") {
     return new NextResponse(Buffer.from(planilhaXlsx(tipo, linhas)), {
       headers: {

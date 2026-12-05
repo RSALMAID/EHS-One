@@ -8,6 +8,7 @@ import { CATEGORIAS_6M, METODOS, numeroEvento, STATUS_EVENTO, TIPOS_EVENTO } fro
 import { requireOrg } from "@/lib/org";
 import { NivelBadge, PROBABILIDADE, SEVERIDADE, TIPOS_RISCO } from "@/lib/risco";
 import { opcoesSetor } from "@/lib/setores";
+import { registrarAcesso } from "@/lib/acessos";
 import { createClient } from "@/lib/supabase/server";
 import {
   adicionarCausa,
@@ -67,6 +68,7 @@ export default async function EventoPage({ params, searchParams }: Props) {
   const { data: urls } = caminhos.length
     ? await supabase.storage.from("evidencias").createSignedUrls(caminhos, 3600)
     : { data: [] };
+  if (caminhos.length) await registrarAcesso(org.id, "foto", { o: "Evento", id, qtd: caminhos.length });
   const metodo = inv?.method ?? "arvore";
   const acidente = ACIDENTE.includes(e.kind);
   const ambiental = AMBIENTAL.includes(e.kind);
