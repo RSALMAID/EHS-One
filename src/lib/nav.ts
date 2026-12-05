@@ -6,6 +6,7 @@ import {
   FileKey,
   FileWarning,
   HardHat,
+  KeyRound,
   LayoutDashboard,
   ListChecks,
   type LucideIcon,
@@ -43,6 +44,7 @@ export const NAV: NavGroup[] = [
       { label: "Setores", href: "/app/setores", phase: "MVP", icon: Network },
       { label: "Cargos e funções", href: "/app/cargos", phase: "MVP", icon: BriefcaseBusiness },
       { label: "Trabalhadores", href: "/app/trabalhadores", phase: "MVP", icon: Users },
+      { label: "Permissões", href: "/app/permissoes", phase: "MVP", icon: KeyRound },
     ],
   },
   {

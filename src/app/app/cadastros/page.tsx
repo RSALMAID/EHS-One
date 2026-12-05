@@ -10,6 +10,7 @@ const DESCRICAO: Record<string, string> = {
   "/app/setores": "Áreas de cada unidade, base do PGR e dos relatórios",
   "/app/cargos": "Funções, riscos e EPIs exigidos",
   "/app/trabalhadores": "Cadastro, vínculo, líder e convite ao Meu EHS",
+  "/app/permissoes": "Quem aprova e finaliza APR e quem valida modelos",
 };
 
 /** Tela à parte dos cadastros da empresa, só para quem tem perfil administrador. */
@@ -23,7 +24,7 @@ export default async function CadastrosPage() {
     <div>
       <h1 className="titulo">Cadastros</h1>
       <p className="subtitulo">
-        Dados de base da {org.name}: empresa, setores, cargos e trabalhadores. Só quem tem perfil
+        Dados de base da {org.name}: empresa, setores, cargos, trabalhadores e permissões. Só quem tem perfil
         administrador vê esta tela.
       </p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
