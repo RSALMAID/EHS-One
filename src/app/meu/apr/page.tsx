@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { NovaApr, NovaPt } from "@/components/apr/Formularios";
 import { Erro } from "@/components/Erro";
-import { numeroApr, numeroPt, STATUS_APR, STATUS_PT, TIPOS_PT } from "@/lib/apr";
+import { numeroApr, numeroPt, situacaoPt, STATUS_APR, STATUS_PT, TIPOS_PT } from "@/lib/apr";
 import { aprsValidas } from "@/lib/aprFluxo";
 import { requireOrg } from "@/lib/org";
+import { ABERTAS_PT } from "@/lib/ptConsulta";
 import { opcoesSetor } from "@/lib/setores";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,13 +17,15 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
   const supabase = await createClient();
   const [{ data: aprs }, { data: pts }, { data: pendentes }, setores] = await Promise.all([
     supabase.from("aprs").select("id, number, title, status").eq("organization_id", org.id).neq("status", "encerrada").order("number", { ascending: false }).limit(40),
-    supabase.from("work_permits").select("id, number, kind, status").eq("organization_id", org.id).in("status", ["solicitada", "liberada"]).order("number", { ascending: false }).limit(30),
+    supabase.from("work_permits").select("id, number, kind, status, valid_until").eq("organization_id", org.id).not("status", "in", "(encerrada,cancelada)").order("number", { ascending: false }).limit(60),
     supabase.from("task_signatures").select("id").eq("worker_id", org.workerId ?? "").is("signed_at", null),
     opcoesSetor(org.id),
   ]);
   // Terminadas (cancelada/expirada, SQL 0057) saem da lista em aberto.
   const abertas = (aprs ?? []).filter((a) => !["cancelada", "expirada"].includes(a.status)).slice(0, 30);
   const aprovadas = (await aprsValidas(supabase, org.id)).data;
+  // PTs em aberto: solicitada, liberada e suspensa (a situação é calculada aqui; vencida conta como Expirada).
+  const ptsAbertas = (pts ?? []).map((p) => ({ ...p, status: situacaoPt(p.status, p.valid_until) })).filter((p) => ABERTAS_PT.includes(p.status)).slice(0, 30);
 
   return (
     <div>
@@ -53,7 +56,7 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
 
       <h2 className="mt-5 font-semibold">Minhas PTs</h2>
       <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm text-sm">
-        {(pts ?? []).map((p) => (
+        {ptsAbertas.map((p) => (
           <li key={p.id}>
             <Link href={`/meu/pt/${p.id}`} className="block px-4 py-3 active:bg-slate-50">
               <span className="font-medium">{numeroPt(p.number)} · {TIPOS_PT[p.kind]?.nome}</span>
@@ -61,7 +64,7 @@ export default async function MinhasTarefasPage({ searchParams }: Props) {
             </Link>
           </li>
         ))}
-        {!pts?.length && <li className="px-4 py-4 text-center text-slate-500">Nenhuma PT em aberto.</li>}
+        {!ptsAbertas.length && <li className="px-4 py-4 text-center text-slate-500">Nenhuma PT em aberto.</li>}
       </ul>
 
       <details className="mt-6">

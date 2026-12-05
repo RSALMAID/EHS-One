@@ -90,9 +90,9 @@ export function NovaPt({
         </select>
       </label>
       <label>
-        APR aprovada (opcional)
-        <select name="apr" className="input mt-1" defaultValue="">
-          <option value="">—</option>
+        APR da atividade *
+        <select name="apr" required className="input mt-1" defaultValue="">
+          <option value="">{aprs.length ? "— escolha —" : "nenhuma APR válida"}</option>
           {aprs.map((a) => (
             <option key={a.id} value={a.id}>{numeroApr(a.number)} · {a.title}</option>
           ))}
@@ -123,7 +123,10 @@ export function NovaPt({
         Fim
         <input name="fim" type="datetime-local" required className="input mt-1" />
       </label>
-      <p className="text-xs text-slate-500 col-span-full">O checklist do tipo escolhido é criado automaticamente.</p>
+      <p className="text-xs text-slate-500 col-span-full">
+        O checklist do tipo escolhido é criado automaticamente. Toda PT precisa de uma APR aprovada ou em execução, dentro da
+        validade, e a PT não pode terminar depois que a APR vence.
+      </p>
       <div className="col-span-full">
         <button className="btn">Solicitar PT</button>
       </div>
