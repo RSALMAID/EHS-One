@@ -33,6 +33,7 @@ export const NOME_TABELA: Record<string, string> = {
   apr_settings: "APR: validade da empresa",
   work_permits: "Permissão de trabalho",
   permit_checks: "PT: checklist",
+  permit_gas_readings: "PT: medição de gás",
   task_signatures: "Assinatura APR/PT",
   record_signatures: "Assinatura",
   checklist_templates: "Modelo de checklist",

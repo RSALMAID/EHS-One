@@ -52,9 +52,40 @@ export const PERGUNTAS_REVISAO: [string, string][] = [
 export const STATUS_PT: Record<string, string> = {
   solicitada: "Solicitada",
   liberada: "Liberada",
+  suspensa: "Suspensa",
   encerrada: "Encerrada",
   cancelada: "Cancelada",
+  expirada: "Expirada",
 };
+
+export const COR_STATUS_PT: Record<string, string> = {
+  solicitada: "bg-amber-100 text-amber-900",
+  liberada: "bg-emerald-600 text-white",
+  suspensa: "bg-orange-100 text-orange-900",
+  encerrada: "bg-slate-200 text-slate-700",
+  cancelada: "bg-red-100 text-red-800",
+  expirada: "bg-red-100 text-red-800",
+};
+
+/** Situação mostrada: liberada ou suspensa com o fim vencido já aparece como Expirada. */
+export function situacaoPt(status: string, validaAte: string) {
+  if (["liberada", "suspensa"].includes(status) && new Date(validaAte).getTime() <= Date.now()) return "expirada";
+  return status;
+}
+
+/** Tipos de PT que exigem medição de gás antes de liberar (SQL 0058). */
+export const PT_COM_GAS = ["espaco_confinado", "quente"];
+
+/** Limites padrão da medição de gás (requerem validação local pelo responsável técnico). */
+export const LIMITES_GAS = "O₂ entre 19,5% e 23%, inflamáveis abaixo de 10% do LIE, H₂S abaixo de 8 ppm e CO abaixo de 39 ppm";
+
+/** Checklist de encerramento da PT. */
+export const ENCERRAMENTO_PT: [string, string][] = [
+  ["area_liberada", "A área está limpa, segura e liberada"],
+  ["ferramentas_retiradas", "Ferramentas, materiais e equipamentos foram retirados"],
+  ["bloqueios_removidos", "Bloqueios e etiquetas foram removidos (ou a área foi devolvida bloqueada, com aviso)"],
+  ["equipe_avisada", "A equipe e a operação foram avisadas do fim do serviço"],
+];
 
 export const PAPEIS: Record<string, string> = {
   executante: "Executante",

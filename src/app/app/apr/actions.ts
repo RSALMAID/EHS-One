@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { checklistPadrao, deLocal, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr";
+import { checklistPadrao, deLocal, ENCERRAMENTO_PT, PERGUNTAS_REVISAO, TIPOS_PT } from "@/lib/apr";
 import { type ConteudoApr, type ConteudoPt, modeloDaBiblioteca } from "@/lib/biblioteca";
 import { type Blocos, type FotoBloqueio, FOTO_BLOQUEIO_BYTES, FOTOS_BLOQUEIO_MAX, bloqueantes, lerBloco, lerPerigo, pendencias, PERIGOS } from "@/lib/aprBlocos";
 import { campo, seErro, traduzErro, voltaSegura } from "@/lib/form";
@@ -504,6 +504,7 @@ export async function criarPt(formData: FormData) {
   const fim = deLocal(campo(formData, "fim"));
   if (!TIPOS_PT[tipo] || !descricao || !inicio || !fim) erro(base, "Preencha o tipo, o serviço, o início e o fim.");
   if (fim! <= inicio!) erro(base, "O fim precisa ser depois do início.");
+  if (!campo(formData, "apr")) erro(base, "Escolha a APR da PT: toda PT precisa de uma APR aprovada e válida.");
   const { supabase, user } = await usuario();
   const { data, error } = await supabase
     .from("work_permits")
@@ -589,27 +590,86 @@ export async function liberarPt(formData: FormData) {
   ok(volta);
 }
 
-/** Encerra (PT liberada) ou cancela (solicitada ou liberada), pelo servidor (close_permit, 0049). */
+/** Chama uma função do fluxo da PT (SQL 0058). */
+async function fluxoPt(formData: FormData, funcao: string, args: Record<string, unknown> = {}) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/pt");
+  const { supabase } = await usuario();
+  const { error } = await supabase.rpc(funcao, { p_id: String(formData.get("id")), ...args });
+  if (semFuncao(error)) erro(volta, "Esta ação precisa do SQL 0058 rodado no banco.");
+  if (error) erro(volta, traduzErro(error.message));
+  ok(volta);
+}
+
+/** Suspende a PT liberada (qualquer pessoa da equipe pode parar o serviço). O checklist volta sem respostas. */
+export async function suspenderPt(formData: FormData) {
+  await fluxoPt(formData, "suspender_pt", { p_motivo: campo(formData, "motivo") ?? "" });
+}
+
+/** Retoma a PT suspensa: o servidor confere de novo checklist, assinaturas, APR e medição de gás. */
+export async function retomarPt(formData: FormData) {
+  await fluxoPt(formData, "retomar_pt");
+}
+
+/** Encerra a PT com o checklist de encerramento e quem recebeu a área (encerrar_pt, 0058). */
 export async function encerrarPt(formData: FormData) {
   await requireOrg();
   const volta = voltaSegura(formData.get("voltar"), "/app/pt");
-  const cancelar = formData.get("cancelar") === "1";
   const id = String(formData.get("id"));
   const { supabase } = await usuario();
-  const { error } = await supabase.rpc("close_permit", { p_id: id, p_cancel: cancelar, p_notes: campo(formData, "notas") ?? "" });
+  const checks = Object.fromEntries(ENCERRAMENTO_PT.map(([k]) => [k, formData.get(`enc_${k}`) === "on"]));
+  const { error } = await supabase.rpc("encerrar_pt", {
+    p_id: id,
+    p_checks: checks,
+    p_recebido_por: campo(formData, "recebido") ?? "",
+    p_notes: campo(formData, "notas"),
+  });
   if (!semFuncao(error)) {
-    seErro(volta, error);
+    if (error) erro(volta, traduzErro(error.message));
     ok(volta);
   }
-  const { error: e2 } = await supabase
-    .from("work_permits")
-    .update({
-      status: cancelar ? "cancelada" : "encerrada",
-      closed_at: new Date().toISOString(),
-      closing_notes: campo(formData, "notas"),
-    })
-    .eq("id", id);
+  // Regra antiga (0049), só enquanto o SQL 0058 não foi rodado.
+  const { error: e2 } = await supabase.rpc("close_permit", { p_id: id, p_cancel: false, p_notes: campo(formData, "notas") ?? "" });
   seErro(volta, e2);
+  ok(volta);
+}
+
+/** Cancela a PT (solicitada, liberada ou suspensa), com motivo, pelo servidor (close_permit). */
+export async function cancelarPt(formData: FormData) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/pt");
+  const motivo = campo(formData, "motivo") ?? "";
+  if (motivo.length < 3) erro(volta, "Informe o motivo do cancelamento.");
+  const { supabase } = await usuario();
+  const { error } = await supabase.rpc("close_permit", { p_id: String(formData.get("id")), p_cancel: true, p_notes: motivo });
+  if (error) erro(volta, traduzErro(error.message));
+  ok(volta);
+}
+
+const numeroGas = (formData: FormData, nome: string) => {
+  const t = campo(formData, nome);
+  if (t === null) return null;
+  const n = Number(t.replace(",", "."));
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+};
+
+/** Registra uma medição de gás. Hora, quem mediu e se está dentro dos limites são gravados pelo banco. */
+export async function registrarMedicao(formData: FormData) {
+  const org = await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), "/app/pt");
+  const valores = { o2: numeroGas(formData, "o2"), lel: numeroGas(formData, "lel"), h2s: numeroGas(formData, "h2s"), co: numeroGas(formData, "co") };
+  if (valores.o2 === null || valores.lel === null) erro(volta, "Informe pelo menos O₂ e LIE.");
+  if (Object.values(valores).some((v) => Number.isNaN(v))) erro(volta, "Use só números nas medições (ex.: 20,9).");
+  if (valores.o2! > 100 || valores.lel! > 100) erro(volta, "O₂ e LIE são porcentagens (0 a 100).");
+  const { supabase } = await usuario();
+  const { error } = await supabase.from("permit_gas_readings").insert({
+    organization_id: org.id,
+    permit_id: String(formData.get("id")),
+    instrument: campo(formData, "instrumento"),
+    ...valores,
+  });
+  if (error && /permit_gas_readings/.test(error.message)) erro(volta, "A medição de gás precisa do SQL 0058 rodado no banco.");
+  if (error) erro(volta, traduzErro(error.message));
   ok(volta);
 }
 

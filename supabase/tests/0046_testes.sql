@@ -74,7 +74,7 @@ select public.sign_task(pg_temp.id('sX'), 'teste');
 
 select pg_temp.como(pg_temp.id('u_gestor'));
 select pg_temp.falha(format($c$select public.new_permit_version('%s', 'x', now(), now() + interval '1 hour')$c$, pg_temp.id('pt')),
-  'PT solicitada não ganha nova versão', 'liberada ou encerrada');
+  'PT solicitada não ganha nova versão', 'solicitada ainda pode ser ajustada');
 -- desde a 0049 a PT só muda de situação pelas funções do sistema; aqui o teste faz o papel delas
 select set_config('ehs.pt_rpc', '1', true);
 update public.work_permits set status = 'liberada', issued_by = pg_temp.id('u_gestor'), issued_at = now() where id = pg_temp.id('pt');

@@ -73,9 +73,9 @@ select pg_temp.como(pg_temp.id('u_req'));
 insert into public.work_permits (id, organization_id, kind, description, valid_from, valid_until, requested_by, sector_id, apr_id, status, issued_by)
 values (pg_temp.id('pt'), pg_temp.id('orgA'), 'altura', 'Troca de telhas', now(), now() + interval '8 hours', pg_temp.id('u_req'),
         pg_temp.id('se1'), pg_temp.id('apr'), 'solicitada', null);
-insert into public.work_permits (id, organization_id, kind, description, valid_from, valid_until, requested_by, sector_id)
-values (pg_temp.id('pt2'), pg_temp.id('orgA'), 'altura', 'Na Unidade 2', now(), now() + interval '8 hours', pg_temp.id('u_req'), pg_temp.id('se2')),
-       (pg_temp.id('pt3'), pg_temp.id('orgA'), 'altura', 'Vencida', now() - interval '9 hours', now() - interval '1 hour', pg_temp.id('u_req'), pg_temp.id('se1'));
+insert into public.work_permits (id, organization_id, kind, description, valid_from, valid_until, requested_by, sector_id, apr_id)
+values (pg_temp.id('pt2'), pg_temp.id('orgA'), 'altura', 'Na Unidade 2', now(), now() + interval '8 hours', pg_temp.id('u_req'), pg_temp.id('se2'), pg_temp.id('apr')),
+       (pg_temp.id('pt3'), pg_temp.id('orgA'), 'altura', 'Vencida', now() - interval '9 hours', now() - interval '1 hour', pg_temp.id('u_req'), pg_temp.id('se1'), null);
 insert into public.work_permits (organization_id, kind, description, valid_from, valid_until, requested_by, status, issued_by, issued_at)
 values (pg_temp.id('orgA'), 'altura', 'Tentativa', now(), now() + interval '1 hour', pg_temp.id('u_req'), 'liberada', pg_temp.id('u_req'), now());
 select pg_temp.ok((select status = 'solicitada' and issued_by is null and issued_at is null from public.work_permits where description = 'Tentativa'),
@@ -131,12 +131,14 @@ select pg_temp.falha(format($c$delete from public.work_permits where id = '%s'$c
 
 -- Encerrar e cancelar
 select pg_temp.como(pg_temp.id('u_req'));
-select pg_temp.falha(format($c$select public.close_permit('%s', false, 'fim')$c$, pg_temp.id('pt')), 'solicitante não encerra PT liberada', 'Sem permissão');
-select pg_temp.falha(format($c$select public.close_permit('%s', false, null)$c$, pg_temp.id('pt3')), 'PT solicitada não é encerrada, é cancelada', 'cancelada');
+-- 0058: encerrar é encerrar_pt (com checklist de encerramento); close_permit só cancela
+select pg_temp.falha(format($c$select public.encerrar_pt('%s', '{"area_liberada":true,"ferramentas_retiradas":true,"bloqueios_removidos":true,"equipe_avisada":true}', 'Turno B')$c$, pg_temp.id('pt')),
+  'solicitante não encerra PT liberada', 'Sem permissão');
+select pg_temp.falha(format($c$select public.close_permit('%s', false, null)$c$, pg_temp.id('pt3')), 'close_permit não encerra', 'checklist de encerramento');
 select public.close_permit(pg_temp.id('pt3'), true, 'Desistiu');
 select pg_temp.ok((select status from public.work_permits where id = pg_temp.id('pt3')) = 'cancelada', 'solicitante cancela a própria PT solicitada');
 select pg_temp.como(pg_temp.id('u_perm'));
-select public.close_permit(pg_temp.id('pt'), false, 'Serviço concluído');
+select public.encerrar_pt(pg_temp.id('pt'), '{"area_liberada":true,"ferramentas_retiradas":true,"bloqueios_removidos":true,"equipe_avisada":true}', 'Turno B', 'Serviço concluído');
 select pg_temp.ok((select status = 'encerrada' and closed_at is not null and closing_notes = 'Serviço concluído'
   from public.work_permits where id = pg_temp.id('pt')), 'quem liberou encerra');
 
