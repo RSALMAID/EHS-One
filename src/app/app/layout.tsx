@@ -8,7 +8,8 @@ import { type Aviso, Topbar } from "@/components/Topbar";
 import { hoje } from "@/lib/datas";
 import { liberado, modulosLiberados } from "@/lib/modulos";
 import { ehAdministrador } from "@/lib/nav";
-import { ehEquipe, inicioDoPerfil, requireOrg, testeVencido, trialDaysLeft } from "@/lib/org";
+import { ehEquipe, empresaBloqueada, inicioDoPerfil, requireOrg } from "@/lib/org";
+import { FaixaSituacao } from "@/components/FaixaSituacao";
 import { createClient } from "@/lib/supabase/server";
 
 /** Contagens do sino de avisos. Uma falha (tabela ausente) só zera o aviso. */
@@ -34,7 +35,7 @@ async function avisos(orgId: string, modulos: string[]): Promise<Aviso[]> {
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const org = await requireOrg();
   if (!ehEquipe(org.role)) redirect(inicioDoPerfil(org.role));
-  const vencido = testeVencido(org);
+  const vencido = empresaBloqueada(org);
   if (vencido && (await headers()).get("x-caminho") !== "/app/plano") redirect("/app/plano");
   const supabase = await createClient();
   const [modulos, { data: adminPlataforma }, jar] = await Promise.all([
@@ -44,7 +45,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   const ativos = vencido ? [] : modulos;
   const lista = vencido ? [] : await avisos(org.id, modulos);
-  const dias = trialDaysLeft(org.trialEndsAt);
   const painel = liberado(ativos, "dashboard");
   const administrador = ehAdministrador(org.role);
 
@@ -52,14 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen md:flex">
       <Sidebar modulos={ativos} admin={administrador} empresa={org.name} recolhidoInicial={jar.get("menu")?.value === "recolhido"} />
       <div className="min-w-0 flex-1">
-        {org.plan === "teste" && (
-          <div className={`px-4 py-2 text-center text-sm text-white print:hidden ${dias ? "bg-emerald-700" : "bg-amber-600"}`}>
-            {dias
-              ? `Seu período de teste termina em ${dias} ${dias === 1 ? "dia" : "dias"}. `
-              : "Seu teste grátis terminou. Escolha um plano para voltar a usar o sistema; seus dados estão guardados. "}
-            <Link href="/app/plano" className="font-medium underline">Escolher plano</Link>
-          </div>
-        )}
+        <FaixaSituacao org={org} />
         <Topbar modulos={ativos} administrador={administrador} avisos={lista} painel={painel} meu={!!org.workerId} admin={adminPlataforma === true} />
         <main className="mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 sm:py-8 xl:px-10">{children}</main>
         <footer className="flex items-center justify-center gap-5 border-t border-slate-200 py-4 text-sm md:hidden print:hidden">

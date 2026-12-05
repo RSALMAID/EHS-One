@@ -2,7 +2,7 @@ import { AvisoBanco } from "@/components/AvisoBanco";
 import { Erro } from "@/components/Erro";
 import { dataBR } from "@/lib/datas";
 import { liberado, modulosLiberados } from "@/lib/modulos";
-import { requireOrg, testeVencido, trialDaysLeft } from "@/lib/org";
+import { NOME_STATUS, requireOrg, situacao, trialDaysLeft } from "@/lib/org";
 import { catalogo, STATUS_PEDIDO } from "@/lib/planos";
 import { createClient } from "@/lib/supabase/server";
 import { pedirPlano } from "./actions";
@@ -25,7 +25,8 @@ export default async function PlanoPage({ searchParams }: Props) {
   const listados = planos.filter((p) => p.listed);
   const atual = planos.find((p) => p.code === org.plan);
   const dias = trialDaysLeft(org.trialEndsAt);
-  const vencido = testeVencido(org);
+  const sit = situacao(org);
+  const vencido = sit === "vencido" || sit === "suspenso" || sit === "cancelado";
   const pode = ["proprietario", "admin_ehs"].includes(org.role);
   const pendente = (pedidos ?? []).some((p) => p.status === "pendente");
   const bloqueado = modulos.find((m) => m.code === modulo);
@@ -53,13 +54,21 @@ export default async function PlanoPage({ searchParams }: Props) {
       <div className="card mt-6 text-sm">
         <p className="text-slate-500">Plano atual</p>
         <p className="mt-1 text-xl font-semibold text-slate-900">{atual?.name ?? org.plan}</p>
-        {org.plan === "teste" && (
-          <p className={`mt-1 ${vencido ? "text-red-700" : "text-slate-600"}`}>
-            {vencido
-              ? "O teste grátis terminou. O sistema fica bloqueado até a escolha de um plano; todos os dados estão guardados."
-              : `Teste grátis até ${dataBR(org.trialEndsAt.slice(0, 10))} (${dias} ${dias === 1 ? "dia" : "dias"}). Depois, sem plano escolhido, o sistema fica bloqueado até a escolha (os dados ficam guardados).`}
-          </p>
-        )}
+        <p className="mt-3 text-slate-500">Situação</p>
+        <p className="mt-1 font-semibold text-slate-900">{NOME_STATUS[sit]}</p>
+        <p className={`mt-1 ${sit === "ativo" || sit === "trial" || sit === "piloto" ? "text-slate-600" : "text-red-700"}`}>
+          {sit === "trial"
+            ? `Teste até ${dataBR(org.trialEndsAt.slice(0, 10))} (${dias} ${dias === 1 ? "dia" : "dias"}). Depois, sem plano escolhido, o sistema fica bloqueado (os dados ficam guardados).`
+            : sit === "piloto"
+              ? `Piloto até ${dataBR(org.trialEndsAt.slice(0, 10))} (${dias} ${dias === 1 ? "dia" : "dias"}).`
+              : sit === "suspenso"
+                ? "Empresa suspensa: o sistema fica bloqueado até a reativação; os dados estão guardados."
+                : sit === "cancelado"
+                  ? "Empresa cancelada: o sistema fica bloqueado; os dados estão guardados."
+                  : sit === "vencido"
+                    ? "O prazo de uso terminou. O sistema fica bloqueado até a escolha de um plano; todos os dados estão guardados."
+                    : "Contrato ativo."}
+        </p>
       </div>
 
       <h2 className="mt-8 font-semibold text-slate-900">Compare os planos</h2>

@@ -2,7 +2,8 @@ import { Erro } from "@/components/Erro";
 import { dataBR, hoje } from "@/lib/datas";
 import { catalogo } from "@/lib/planos";
 import { createClient } from "@/lib/supabase/server";
-import { mudarPlano, responderPedido, salvarModulos, salvarPlanoSite, situacaoContratacao } from "./actions";
+import { NOME_STATUS } from "@/lib/org";
+import { mudarPlano, mudarSituacao, responderPedido, salvarModulos, salvarPlanoSite, situacaoContratacao } from "./actions";
 
 type Props = { searchParams: Promise<{ erro?: string; ok?: string }> };
 
@@ -38,6 +39,10 @@ type Empresa = {
   pending_requests: number;
   extra_modules: string[];
   removed_modules: string[];
+  /** Do 0051 em diante. */
+  status?: string;
+  status_reason?: string | null;
+  situacao?: string;
 };
 
 export default async function AdminPage({ searchParams }: Props) {
@@ -158,7 +163,13 @@ export default async function AdminPage({ searchParams }: Props) {
       <ul className="mt-2 space-y-3">
         {empresas.map((x) => {
           const fimTeste = x.trial_ends_at.slice(0, 10);
-          const vencido = x.plan === "teste" && fimTeste < h;
+          const sit = (x.situacao ?? (x.plan === "teste" && fimTeste < h ? "vencido" : x.plan === "teste" ? "trial" : "ativo")) as keyof typeof NOME_STATUS;
+          const corSit =
+            sit === "ativo" || sit === "trial" || sit === "piloto"
+              ? "bg-emerald-100 text-emerald-800"
+              : sit === "cancelado"
+                ? "bg-red-100 text-red-800"
+                : "bg-amber-100 text-amber-800";
           const estado = (m: string) =>
             x.extra_modules.includes(m) ? "liberar" : x.removed_modules.includes(m) ? "tirar" : "plano";
           return (
@@ -166,18 +177,42 @@ export default async function AdminPage({ searchParams }: Props) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold">{x.name}</span>
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{nomePlano(x.plan)}</span>
-                {x.plan === "teste" && (
-                  <span className={`rounded px-2 py-0.5 text-xs ${vencido ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
-                    {vencido ? `teste vencido em ${dataBR(fimTeste)}` : `teste até ${dataBR(fimTeste)}`}
-                  </span>
-                )}
+                <span className={`rounded px-2 py-0.5 text-xs ${corSit}`}>
+                  {NOME_STATUS[sit]}
+                  {(x.status === "trial" || x.status === "piloto" || (!x.status && x.plan === "teste")) && ` · até ${dataBR(fimTeste)}`}
+                </span>
                 {x.pending_requests > 0 && <span className="rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800">pedido pendente</span>}
               </div>
               <p className="mt-1 text-slate-500">
                 Desde {dataBR(x.created_at.slice(0, 10))} · {x.members} login(s) · {x.workers} trabalhador(es) ativo(s)
                 {x.extra_modules.length ? ` · extras: ${x.extra_modules.join(", ")}` : ""}
                 {x.removed_modules.length ? ` · tirados: ${x.removed_modules.join(", ")}` : ""}
+                {x.status_reason ? ` · motivo: ${x.status_reason}` : ""}
               </p>
+              {x.status && (
+                <form action={mudarSituacao} className="mt-3 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="org" value={x.id} />
+                  <label className="text-xs">
+                    Situação
+                    <select name="situacao" defaultValue={x.status} className="input mt-1">
+                      <option value="trial">Teste</option>
+                      <option value="piloto">Piloto</option>
+                      <option value="ativo">Ativo</option>
+                      <option value="suspenso">Suspenso (bloqueado)</option>
+                      <option value="cancelado">Cancelado (bloqueado)</option>
+                    </select>
+                  </label>
+                  <label className="text-xs">
+                    Até (teste ou piloto)
+                    <input name="ate" type="date" defaultValue={fimTeste} className="input mt-1" />
+                  </label>
+                  <label className="text-xs">
+                    Motivo (obrigatório para suspender ou cancelar)
+                    <input name="motivo" defaultValue={x.status_reason ?? ""} className="input mt-1 w-64" />
+                  </label>
+                  <button className="btn">Salvar situação</button>
+                </form>
+              )}
               <form action={mudarPlano} className="mt-3 flex flex-wrap items-end gap-2">
                 <input type="hidden" name="org" value={x.id} />
                 <label className="text-xs">
@@ -189,7 +224,7 @@ export default async function AdminPage({ searchParams }: Props) {
                   </select>
                 </label>
                 <label className="text-xs">
-                  Teste até (só para o plano Teste)
+                  {x.status ? "Prazo (opcional)" : "Teste até (só para o plano Teste)"}
                   <input name="teste_ate" type="date" defaultValue={fimTeste} className="input mt-1" />
                 </label>
                 <button className="btn">Salvar plano</button>
