@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { Erro } from "@/components/Erro";
 import { type ConteudoRisco, modelosDaBiblioteca, porCategoria } from "@/lib/biblioteca";
 import { requireOrg } from "@/lib/org";
-import { NivelBadge, PROBABILIDADE, SEVERIDADE, TIPOS_RISCO } from "@/lib/risco";
+import { MatrizRisco } from "@/components/MatrizRisco";
+import { STATUS_ACAO } from "@/lib/acoes";
+import { extrasDosRiscos, faixaDe, lerMatriz, type Matriz, SITUACAO_RISCO } from "@/lib/matriz";
+import { TIPOS_RISCO } from "@/lib/risco";
 import { createClient } from "@/lib/supabase/server";
 import { criarAcaoDoRisco, removerRisco, salvarRisco, validarRisco } from "@/app/app/pgr/actions";
 
@@ -11,6 +14,15 @@ type Props = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ erro?: string; editar?: string; modelo?: string }>;
 };
+
+function Nivel({ m, nivel }: { m: Matriz; nivel: number | null | undefined }) {
+  const c = faixaDe(m, nivel);
+  return (
+    <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${c.cor}`}>
+      {c.nome} ({nivel ?? "—"})
+    </span>
+  );
+}
 
 type Risco = {
   id: string;
@@ -26,6 +38,9 @@ type Risco = {
   residual_severity: number | null;
   residual_probability: number | null;
   validated_at: string | null;
+  status?: string;
+  additional_controls?: string | null;
+  matrix_size?: number;
 };
 
 export default async function AtividadePage({ params, searchParams }: Props) {
@@ -42,7 +57,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
     .maybeSingle();
   if (!atividade) notFound();
 
-  const [{ data: riscos }, { data: cargos }, { data: vinculos }, { data: acoes }] = await Promise.all([
+  const [{ data: riscosBase }, { data: cargos }, { data: vinculos }, { data: acoes }, matriz, extras] = await Promise.all([
     supabase
       .from("risks")
       .select("id, risk_type, hazard, source, possible_harm, exposed_count, severity, probability, level, existing_controls, residual_severity, residual_probability, validated_at")
@@ -50,14 +65,19 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       .order("level", { ascending: false }),
     supabase.from("job_roles").select("id, name").eq("organization_id", org.id).order("name"),
     supabase.from("risk_job_roles").select("risk_id, job_role_id").eq("organization_id", org.id),
-    supabase.from("actions").select("number, action, status, origin_ref").eq("organization_id", org.id).eq("origin", "pgr"),
+    supabase.from("actions").select("number, action, status, due_date, origin_ref, workers(full_name), action_evidences(count)").eq("organization_id", org.id).eq("origin", "pgr").order("number"),
+    lerMatriz(supabase, org.id),
+    extrasDosRiscos(supabase, org.id),
   ]);
+  const riscos = ((riscosBase ?? []) as Risco[]).map((r) => ({ ...r, ...extras.get(r.id) }));
+  const notas = Array.from({ length: matriz.size }, (_, i) => i + 1);
+  const cabe = (n: number | null | undefined) => (n && n <= matriz.size ? n : "");
 
   const proc = atividade.processes as unknown as { name: string; sectors: { name: string; units: { name: string } } } | null;
   const caminho = proc ? `${proc.sectors.units.name} › ${proc.sectors.name} › ${proc.name}` : "";
   const cargosDo = (riscoId: string) => (vinculos ?? []).filter((v) => v.risk_id === riscoId).map((v) => v.job_role_id);
   const nomeCargo = (cid: string) => cargos?.find((c) => c.id === cid)?.name ?? "";
-  const emEdicao = (riscos as Risco[] | null)?.find((r) => r.id === editar);
+  const emEdicao = riscos.find((r) => r.id === editar);
   const biblioteca = await modelosDaBiblioteca<ConteudoRisco>("pgr_risco");
   const escolhido = biblioteca.find((m) => m.code === modelo)?.content;
   // Risco da biblioteca preenche o formulário de "Novo risco"; nada é salvo até clicar em Salvar.
@@ -98,19 +118,19 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       </label>
       <label className="text-sm">
         Severidade
-        <select name="severidade" required defaultValue={(r ?? sug)?.severity ?? ""} className="input mt-1">
+        <select name="severidade" required defaultValue={cabe((r ?? sug)?.severity)} className="input mt-1">
           <option value="" disabled>Escolha</option>
-          {SEVERIDADE.slice(1).map((l, i) => (
-            <option key={l} value={i + 1}>{l}</option>
+          {notas.map((n) => (
+            <option key={n} value={n}>{n} · {matriz.severity_labels[n - 1]}</option>
           ))}
         </select>
       </label>
       <label className="text-sm">
         Probabilidade
-        <select name="probabilidade" required defaultValue={(r ?? sug)?.probability ?? ""} className="input mt-1">
+        <select name="probabilidade" required defaultValue={cabe((r ?? sug)?.probability)} className="input mt-1">
           <option value="" disabled>Escolha</option>
-          {PROBABILIDADE.slice(1).map((l, i) => (
-            <option key={l} value={i + 1}>{l}</option>
+          {notas.map((n) => (
+            <option key={n} value={n}>{n} · {matriz.probability_labels[n - 1]}</option>
           ))}
         </select>
       </label>
@@ -118,21 +138,25 @@ export default async function AtividadePage({ params, searchParams }: Props) {
         Controles existentes
         <textarea name="controles" defaultValue={(r ?? sug)?.existing_controls ?? ""} rows={2} className="input mt-1" placeholder="Exaustão local, protetor auricular, rodízio…" />
       </label>
+      <label className="text-sm sm:col-span-2">
+        Controles adicionais (o que ainda falta implantar)
+        <textarea name="controles_adicionais" defaultValue={r?.additional_controls ?? ""} rows={2} className="input mt-1" placeholder="Enclausuramento, guarda-corpo, troca de produto…" />
+      </label>
       <label className="text-sm">
         Severidade residual (com controles)
-        <select name="sev_residual" defaultValue={(r ?? sug)?.residual_severity ?? ""} className="input mt-1">
+        <select name="sev_residual" defaultValue={cabe((r ?? sug)?.residual_severity)} className="input mt-1">
           <option value="">—</option>
-          {SEVERIDADE.slice(1).map((l, i) => (
-            <option key={l} value={i + 1}>{l}</option>
+          {notas.map((n) => (
+            <option key={n} value={n}>{n} · {matriz.severity_labels[n - 1]}</option>
           ))}
         </select>
       </label>
       <label className="text-sm">
         Probabilidade residual
-        <select name="prob_residual" defaultValue={(r ?? sug)?.residual_probability ?? ""} className="input mt-1">
+        <select name="prob_residual" defaultValue={cabe((r ?? sug)?.residual_probability)} className="input mt-1">
           <option value="">—</option>
-          {PROBABILIDADE.slice(1).map((l, i) => (
-            <option key={l} value={i + 1}>{l}</option>
+          {notas.map((n) => (
+            <option key={n} value={n}>{n} · {matriz.probability_labels[n - 1]}</option>
           ))}
         </select>
       </label>
@@ -148,9 +172,21 @@ export default async function AtividadePage({ params, searchParams }: Props) {
         </div>
       </fieldset>
       <label className="text-sm">
+        Situação do risco
+        <select name="situacao" defaultValue={r?.status ?? "ativo"} className="input mt-1">
+          {Object.entries(SITUACAO_RISCO).map(([v, l]) => (
+            <option key={v} value={v}>{l}</option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm">
         Nº de trabalhadores expostos
         <input name="expostos" type="number" min={0} defaultValue={(r ?? sug)?.exposed_count ?? ""} className="input mt-1" />
       </label>
+      <details className="text-sm sm:col-span-2">
+        <summary className="cursor-pointer text-emerald-700">Ver a matriz {matriz.size}x{matriz.size} da empresa</summary>
+        <div className="mt-2"><MatrizRisco matriz={matriz} severidade={r?.severity} probabilidade={r?.probability} /></div>
+      </details>
       <div className="flex items-end gap-2">
         <button className="btn">Salvar risco</button>
         {r && <Link href={`/app/pgr/atividade/${id}`} className="btn-ghost">Cancelar</Link>}
@@ -167,7 +203,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
       <Erro mensagem={erro} />
 
       <ul className="mt-6 space-y-3">
-        {((riscos ?? []) as Risco[]).map((r) => {
+        {riscos.map((r) => {
           const residual = r.residual_severity && r.residual_probability ? r.residual_severity * r.residual_probability : null;
           const acoesDoRisco = (acoes ?? []).filter((a) => a.origin_ref === r.id);
           return (
@@ -182,22 +218,40 @@ export default async function AtividadePage({ params, searchParams }: Props) {
                   </p>
                 </div>
                 <div className="text-right">
-                  <NivelBadge nivel={r.level} />
+                  <Nivel m={matriz} nivel={r.level} />
                   <p className="mt-1 text-xs text-slate-500">S{r.severity} × P{r.probability}</p>
-                  {residual && <p className="mt-1 text-xs">Residual: <NivelBadge nivel={residual} /></p>}
+                  {residual && <p className="mt-1 text-xs">Residual: <Nivel m={matriz} nivel={residual} /></p>}
+                  <p className="mt-1 text-xs text-slate-600">{SITUACAO_RISCO[r.status ?? "ativo"]}</p>
+                  {r.matrix_size !== undefined && r.matrix_size !== matriz.size && (
+                    <p className="mt-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                      Reavaliar (avaliado na {r.matrix_size}x{r.matrix_size})
+                    </p>
+                  )}
                 </div>
               </div>
-              {r.existing_controls && <p className="mt-2"><span className="text-slate-500">Controles:</span> {r.existing_controls}</p>}
+              {r.existing_controls && <p className="mt-2"><span className="text-slate-500">Controles existentes:</span> {r.existing_controls}</p>}
+              {r.additional_controls && <p className="mt-1"><span className="text-slate-500">Controles adicionais:</span> {r.additional_controls}</p>}
               <p className="mt-1 text-slate-600">
                 <span className="text-slate-500">Expostos:</span>{" "}
                 {cargosDo(r.id).map(nomeCargo).join(", ") || "—"}
                 {r.exposed_count != null && ` (${r.exposed_count} pessoas)`}
               </p>
               {acoesDoRisco.length > 0 && (
-                <p className="mt-1 text-slate-600">
-                  <span className="text-slate-500">Ações:</span>{" "}
-                  {acoesDoRisco.map((a) => `#${String(a.number).padStart(4, "0")} ${a.action}`).join("; ")}
-                </p>
+                <div className="mt-1 text-slate-600">
+                  <span className="text-slate-500">Ações:</span>
+                  <ul className="mt-1 space-y-0.5">
+                    {acoesDoRisco.map((a) => (
+                      <li key={a.number}>
+                        #{String(a.number).padStart(4, "0")} {a.action} ·{" "}
+                        <span className="font-medium">{STATUS_ACAO[a.status] ?? a.status}</span>
+                        {a.due_date && ` · prazo ${new Date(`${a.due_date}T12:00:00`).toLocaleDateString("pt-BR")}`}
+                        {` · responsável: ${(a.workers as unknown as { full_name: string } | null)?.full_name ?? "a definir"}`}
+                        {` · ${(a.action_evidences as unknown as { count: number }[] | null)?.[0]?.count ?? 0} evidência(s)`}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href="/app/acoes/todas" className="text-xs text-emerald-700 underline">Abrir no Plano de ação</Link>
+                </div>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
                 <Link href={`/app/pgr/atividade/${id}?editar=${r.id}`} className="text-xs text-emerald-700 underline">Editar</Link>
@@ -227,7 +281,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
             </li>
           );
         })}
-        {!riscos?.length && (
+        {!riscos.length && (
           <li className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
             Nenhum risco nesta atividade ainda.
           </li>
