@@ -36,14 +36,13 @@ function SimNao({ nome, valor, obrigatorio = true }: { nome: string; valor: bool
 export async function AprMontar({ id, base, passo, perigo, erro }: { id: string; base: "/app" | "/meu"; passo?: string; perigo?: string; erro?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: apr }, { data: setores }, { data: contratadas }, { data: assinaturas }, { data: pessoas }, logo] = await Promise.all([
+  const [{ data: apr }, { data: setores }, { data: assinaturas }, { data: pessoas }, logo] = await Promise.all([
     supabase
       .from("aprs")
-      .select("id, number, title, status, revision, planned_on, location, description, sector_id, equipment_tag, contractor_id, window_start, window_end, simultaneous_activities, interfaces, blocos")
+      .select("id, number, title, status, revision, planned_on, location, description, sector_id, equipment_tag, window_start, window_end, simultaneous_activities, interfaces, blocos")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("sectors").select("id, name").eq("organization_id", org.id).order("name"),
-    supabase.from("contractors").select("id, name").eq("organization_id", org.id).eq("active", true).order("name"),
     supabase.from("task_signatures").select("id, worker_id, role, signed_at").eq("apr_id", id).order("created_at"),
     supabase.rpc("worker_directory", { p_org: org.id }),
     urlLogo(supabase, org.id),
@@ -130,7 +129,6 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
                 Nova versão: a aba Geral não muda, porque é a mesma atividade. Vigência, atividades simultâneas e interfaces podem mudar.
               </p>
               <input type="hidden" name="setor" value={apr.sector_id ?? ""} />
-              <input type="hidden" name="executante" value={apr.contractor_id ?? ""} />
             </>
           )}
           <label className="text-sm sm:col-span-2">Tarefa<input name="titulo" required readOnly={geralTravado} defaultValue={apr.title} className="input mt-1" /></label>
@@ -146,13 +144,6 @@ export async function AprMontar({ id, base, passo, perigo, erro }: { id: string;
           <label className="text-sm">Localização técnica<input name="local" required readOnly={geralTravado} defaultValue={apr.location ?? ""} className="input mt-1" placeholder="Onde, na planta" /></label>
           <label className="text-sm">Posto de emergência<input name="posto_emergencia" required readOnly={geralTravado} defaultValue={b.geral?.posto_emergencia ?? ""} className="input mt-1" /></label>
           <label className="text-sm">Equipamento ou ativo (TAG)<input name="ativo" readOnly={geralTravado} defaultValue={apr.equipment_tag ?? ""} className="input mt-1" /></label>
-          <label className="text-sm">
-            Empresa executante
-            <select name="executante" defaultValue={apr.contractor_id ?? ""} className="input mt-1" disabled={geralTravado}>
-              <option value="">Própria empresa</option>
-              {(contratadas ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
           <label className="text-sm">Início da vigência<input name="janela_inicio" type="datetime-local" defaultValue={paraInput(apr.window_start)} className="input mt-1" /></label>
           <label className="text-sm">Atividades simultâneas<input name="simultaneas" defaultValue={apr.simultaneous_activities ?? ""} className="input mt-1" /></label>
           <label className="text-sm lg:col-span-2">Interfaces<input name="interfaces" defaultValue={apr.interfaces ?? ""} className="input mt-1" /></label>

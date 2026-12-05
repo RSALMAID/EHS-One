@@ -71,15 +71,3 @@ export async function cancelarConvite(formData: FormData) {
   seErro(PATH, error);
   revalidatePath(PATH);
 }
-
-/** Gera um código novo para a carteirinha (o QR antigo deixa de valer). */
-export async function novoCodigoCarteirinha(formData: FormData) {
-  await requireOrg();
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("workers")
-    .update({ badge_token: crypto.randomUUID() })
-    .eq("id", String(formData.get("id")));
-  seErro(`${PATH}/carteirinhas`, error);
-  revalidatePath(`${PATH}/carteirinhas`);
-}

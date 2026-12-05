@@ -98,28 +98,19 @@ export async function GET(req: NextRequest) {
         a.closed_at?.slice(0, 10),
       ]),
     ];
-  } else if (tipo === "hht") {
-    const { data } = await supabase
-      .from("hht_records")
-      .select("month, workers_count, hours_worked, notes, units(name)")
-      .eq("organization_id", org.id)
-      .order("month");
-    linhas = [
-      ["Mês", "Unidade", "Trabalhadores", "HHT", "Observação"],
-      ...((data ?? []) as unknown as {
-        month: string;
-        workers_count: number | null;
-        hours_worked: number;
-        notes: string | null;
-        units: { name: string } | null;
-      }[]).map((h) => [h.month.slice(0, 7), h.units?.name ?? "Empresa toda", h.workers_count, Number(h.hours_worked), h.notes]),
-    ];
   } else {
     const d = await indicadores(org.id, ano, { unidade: sp.get("unidade"), setor: sp.get("setor") });
     linhas = [
-      ["Mês", "Trabalhadores", "HHT", "Acidentes com lesão", "Com afastamento", "Dias perdidos + debitados", "TF", "TG"],
-      ...d.meses.map((m) => [`${MESES[m.mes]}/${ano}`, m.trabalhadores, m.hht, m.comLesao, m.comAfastamento, m.dias, m.tf, m.tg]),
-      [`Total ${ano}`, null, d.total.hht, d.total.comLesao, d.total.comAfastamento, d.total.dias, d.tf, d.tg],
+      ["Mês", "Eventos", "Desvios", "Acidentes com lesão", "Com afastamento", "Dias perdidos + debitados"],
+      ...d.meses.map((m) => [`${MESES[m.mes]}/${ano}`, m.eventos, m.desvios, m.comLesao, m.comAfastamento, m.dias]),
+      [
+        `Total ${ano}`,
+        d.meses.reduce((s, m) => s + m.eventos, 0),
+        d.meses.reduce((s, m) => s + m.desvios, 0),
+        d.total.comLesao,
+        d.total.comAfastamento,
+        d.total.dias,
+      ],
     ];
   }
 

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BotaoImprimir } from "@/components/BotaoImprimir";
 import { dataHora, numeroApr, PAPEIS, STATUS_APR } from "@/lib/apr";
-import { origemDoSite, qrSvg } from "@/lib/carteirinha";
+import { origemDoSite, qrSvg } from "@/lib/qr";
 import { dataBR } from "@/lib/datas";
 import { urlLogo } from "@/lib/logo";
 import { requireOrg } from "@/lib/org";

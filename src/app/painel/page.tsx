@@ -5,7 +5,7 @@ import { PiramideBird } from "@/components/graficos/PiramideBird";
 import { Sparkline } from "@/components/graficos/Sparkline";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { hoje } from "@/lib/datas";
-import { filtrosPainel, fmt, indicadores, MESES } from "@/lib/indicadores";
+import { filtrosPainel, indicadores, MESES } from "@/lib/indicadores";
 import { ehEquipe, requireOrg } from "@/lib/org";
 import { cn } from "@/lib/utils";
 
@@ -115,37 +115,9 @@ export default async function PainelPage({ searchParams }: Props) {
         )}
       </form>
 
-      {setor ? (
-        <p className="mt-3 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          As taxas TF e TG não saem por setor, porque o HHT é lançado por empresa ou por unidade. Os outros números são do setor.
-        </p>
-      ) : !d.total.hht ? (
-        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Sem HHT lançado em {ano}{unidade ? ` para a unidade ${unidade.nome}` : ""}: as taxas não podem ser calculadas.
-          {equipe && (
-            <>
-              {" "}
-              <Link href="/app/hht" className="underline">Lançar HHT</Link>.
-            </>
-          )}
-        </p>
-      ) : d.total.mesesSemHht > 0 ? (
-        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {d.total.mesesSemHht} mês(es) com acidente não têm HHT lançado: a taxa do ano fica maior do que a real.
-          {equipe && (
-            <>
-              {" "}
-              <Link href="/app/hht" className="underline">Lançar HHT</Link>.
-            </>
-          )}
-        </p>
-      ) : null}
-
       <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi titulo="Taxa de frequência (TF)" valor={fmt(d.tf)} detalhe={`${d.total.comLesao} acidente(s) com lesão`} serie={meses.map((m) => m.tf)} />
-        <Kpi titulo="Taxa de gravidade (TG)" valor={fmt(d.tg, 0)} detalhe={`${d.total.dias} dia(s) perdidos e debitados`} serie={meses.map((m) => m.tg)} />
         <Kpi titulo="Acidentes com afastamento" valor={String(d.total.comAfastamento)} alerta={d.total.comAfastamento > 0} />
-        <Kpi titulo="HHT do ano" valor={fmt(d.total.hht, 0)} detalhe={setor ? "não se aplica ao setor" : undefined} />
+        <Kpi titulo="Acidentes com lesão" valor={String(d.total.comLesao)} detalhe={`${d.total.dias} dia(s) perdidos e debitados`} />
         <Kpi
           titulo="Eventos e desvios"
           valor={String(eventosAno + desviosAno)}
@@ -158,18 +130,7 @@ export default async function PainelPage({ searchParams }: Props) {
           detalhe={`${d.acoes.atrasadas} atrasada(s) · ${d.acoes.concluidasNoAno} concluída(s) no ano · empresa toda`}
           alerta={d.acoes.atrasadas > 0}
         />
-        <Kpi
-          titulo="Conformidade das inspeções"
-          valor={d.inspecoes.conformidade === null ? "—" : `${d.inspecoes.conformidade}%`}
-          detalhe={`${d.inspecoes.concluidas} concluída(s) · ${d.inspecoes.naoConformidades} não conforme(s)`}
-          serie={d.conformidadeMes.slice(0, ate)}
-        />
-        <Kpi titulo="DDS realizados" valor={String(d.dds.realizados)} detalhe={`${d.dds.presencas} presença(s) confirmada(s)`} serie={d.ddsMes.slice(0, ate)} />
       </section>
-      <p className="mt-2 text-xs text-slate-500">
-        TF = acidentes com lesão × 1.000.000 ÷ HHT. TG = (dias perdidos + dias debitados) × 1.000.000 ÷ HHT (NBR 14280).
-      </p>
-
       <div className="mt-5 grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardHeader>
@@ -202,44 +163,38 @@ export default async function PainelPage({ searchParams }: Props) {
       <Card className="mt-4 overflow-x-auto">
         <CardHeader>
           <CardTitle>Mês a mês</CardTitle>
-          <CardDescription>HHT, acidentes e taxas por mês</CardDescription>
+          <CardDescription>Eventos, desvios e acidentes por mês</CardDescription>
         </CardHeader>
         <CardContent>
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-right text-xs text-slate-500">
                 <th className="px-2 py-1 text-left font-medium">Mês</th>
-                <th className="px-2 py-1 font-medium">Trabalhadores</th>
-                <th className="px-2 py-1 font-medium">HHT</th>
+                <th className="px-2 py-1 font-medium">Eventos</th>
+                <th className="px-2 py-1 font-medium">Desvios</th>
                 <th className="px-2 py-1 font-medium">Com lesão</th>
                 <th className="px-2 py-1 font-medium">Com afastamento</th>
                 <th className="px-2 py-1 font-medium">Dias</th>
-                <th className="px-2 py-1 font-medium">TF</th>
-                <th className="px-2 py-1 font-medium">TG</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">
               {d.meses.map((m) => (
                 <tr key={m.mes} className="border-b border-slate-100 text-right">
                   <td className="px-2 py-1 text-left">{MESES[m.mes]}</td>
-                  <td className="px-2 py-1">{m.trabalhadores ?? "—"}</td>
-                  <td className="px-2 py-1">{fmt(m.hht, 0)}</td>
+                  <td className="px-2 py-1">{m.eventos}</td>
+                  <td className="px-2 py-1">{m.desvios}</td>
                   <td className="px-2 py-1">{m.comLesao}</td>
                   <td className="px-2 py-1">{m.comAfastamento}</td>
                   <td className="px-2 py-1">{m.dias}</td>
-                  <td className="px-2 py-1">{fmt(m.tf)}</td>
-                  <td className="px-2 py-1">{fmt(m.tg, 0)}</td>
                 </tr>
               ))}
               <tr className="text-right font-semibold">
                 <td className="px-2 py-1 text-left">Total</td>
-                <td className="px-2 py-1" />
-                <td className="px-2 py-1">{fmt(d.total.hht, 0)}</td>
+                <td className="px-2 py-1">{eventosAno}</td>
+                <td className="px-2 py-1">{desviosAno}</td>
                 <td className="px-2 py-1">{d.total.comLesao}</td>
                 <td className="px-2 py-1">{d.total.comAfastamento}</td>
                 <td className="px-2 py-1">{d.total.dias}</td>
-                <td className="px-2 py-1">{fmt(d.tf)}</td>
-                <td className="px-2 py-1">{fmt(d.tg, 0)}</td>
               </tr>
             </tbody>
           </table>
@@ -255,7 +210,6 @@ export default async function PainelPage({ searchParams }: Props) {
             <>
               <a href={exportar("eventos")} className="btn-ghost">Eventos de {ano}</a>
               <a href={exportar("acoes")} className="btn-ghost">Ações</a>
-              <a href={exportar("hht")} className="btn-ghost">HHT</a>
             </>
           )}
         </div>

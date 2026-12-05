@@ -98,8 +98,8 @@ export default async function EquipePage({ searchParams }: Props) {
       <h1 className="titulo">Trabalhadores</h1>
       <p className="subtitulo">
         Inclua, edite e desligue as pessoas da {org.name}. Setores e cargos vêm do cadastro feito na implantação
-        {admin ? " (Administração › Cadastros)" : ""}. Desligar não apaga nada: o histórico de EPI, treinamentos e
-        exames continua guardado.
+        {admin ? " (Administração › Cadastros)" : ""}. Desligar não apaga nada: o histórico de EPI, APR, PT e
+        eventos continua guardado.
       </p>
 
       <Erro mensagem={erro} />

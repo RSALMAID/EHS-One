@@ -23,8 +23,8 @@ export type CurrentOrg = {
 };
 
 /**
- * Perfis que usam a área de Gestão. O trabalhador usa só o Meu EHS; o executivo, só o Painel;
- * o responsável da contratada, só o portal /terceiro.
+ * Perfis que usam a área de Gestão. O trabalhador usa só o Meu EHS; o executivo, só o Painel.
+ * O perfil "contratada" ficou sem tela na V1 (o portal de terceiros foi retirado).
  */
 export function ehEquipe(role: Role) {
   return role !== "trabalhador" && role !== "executivo" && role !== "contratada";
@@ -45,7 +45,6 @@ export function perfisConvidaveis(role: Role): Role[] {
 /** Tela inicial de cada perfil. */
 export function inicioDoPerfil(role: Role) {
   if (ehEquipe(role)) return "/app";
-  if (role === "contratada") return "/terceiro";
   return role === "executivo" ? "/painel" : "/meu";
 }
 

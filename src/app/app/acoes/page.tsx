@@ -41,7 +41,7 @@ export default async function PlanosPage({ searchParams }: Props) {
     <div>
       <h1 className="titulo">Plano de ação</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Cada plano reúne as ações de um assunto. As ações criadas no PGR, EPI, treinamentos, saúde e inspeções entram
+        Cada plano reúne as ações de um assunto. As ações criadas no PGR, EPI e eventos entram
         sozinhas no plano da sua origem.
       </p>
       <div className="mt-3 flex flex-wrap gap-3 text-sm">

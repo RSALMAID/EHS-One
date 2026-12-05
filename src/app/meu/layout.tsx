@@ -13,13 +13,11 @@ const ABAS = [
   { href: "/meu/apr", label: "APR/PT", icone: "tarefa", module: "apr_pt" },
   { href: "/meu/acoes", label: "Ações", icone: "acoes", module: "acoes" },
   { href: "/meu/epis", label: "EPIs", icone: "epi", module: "epi" },
-  { href: "/meu/saude", label: "Saúde", icone: "saude", module: "saude" },
 ];
 
 export default async function MeuLayout({ children }: { children: React.ReactNode }) {
   const org = await requireOrg();
   if (org.role === "executivo") redirect("/painel");
-  if (org.role === "contratada") redirect("/terceiro");
   const equipe = ehEquipe(org.role);
   const modulos = await modulosLiberados(org.id);
   const abas = ABAS.filter((a) => liberado(modulos, a.module)).map(({ href, label, icone }) => ({ href, label, icone }));
