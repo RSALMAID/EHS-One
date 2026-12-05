@@ -53,7 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen md:flex">
-      <Sidebar modulos={ativos} admin={administrador} empresa={org.name} recolhidoInicial={jar.get("menu")?.value === "recolhido"} />
+      <Sidebar modulos={ativos} admin={administrador || org.role === "auditor"} empresa={org.name} recolhidoInicial={jar.get("menu")?.value === "recolhido"} />
       <div className="min-w-0 flex-1">
         <FaixaSituacao org={org} />
         <Topbar modulos={ativos} administrador={administrador} avisos={lista} painel={painel} meu={!!org.workerId} admin={adminPlataforma === true} />

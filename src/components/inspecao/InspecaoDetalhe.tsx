@@ -8,6 +8,7 @@ import { numeroInspecao, RESPOSTAS, type ResultadoInspecao } from "@/lib/inspeca
 import { QuadroAssinatura } from "@/components/QuadroAssinatura";
 import { dataHora } from "@/lib/apr";
 import { requireOrg, usuarioLogado } from "@/lib/org";
+import { registrarAcesso } from "@/lib/acessos";
 import { createClient } from "@/lib/supabase/server";
 import { assinarInspecao, excluirInspecao, reabrirInspecao, salvarRespostas } from "@/app/app/inspecoes/actions";
 import { podeAprovar } from "@/lib/apr";
@@ -100,6 +101,7 @@ export async function InspecaoDetalhe({ id, base, erro, ok }: { id: string; base
   if (caminhos.length) {
     const { data: assinadas } = await supabase.storage.from("evidencias").createSignedUrls(caminhos, 3600);
     for (const f of assinadas ?? []) if (f.path && f.signedUrl) fotos.set(f.path, f.signedUrl);
+    await registrarAcesso(org.id, "foto", { o: "Checklist", id: i.id, qtd: caminhos.length });
   }
   const nDesvios = Number(ok?.split("-")[1] ?? 0);
 

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { registrarAcesso } from "@/lib/acessos";
 import { createClient } from "@/lib/supabase/server";
 
 function safeNext(value: FormDataEntryValue | null): string {
@@ -15,6 +16,7 @@ export async function entrar(formData: FormData) {
     password: String(formData.get("senha") ?? ""),
   });
   if (error) redirect(`/entrar?erro=${encodeURIComponent("E-mail ou senha inválidos.")}`);
+  await registrarAcesso(null, "login");
   redirect(safeNext(formData.get("next")));
 }
 

@@ -59,6 +59,8 @@ export default async function ConsultaAprPage({ params }: Props) {
   const supabase = await createClient();
   const { data } = UUID.test(token) ? await supabase.rpc("apr_public_view", { p_token: token }) : { data: null };
   const c = data as Consulta | null;
+  // Registra a consulta no histórico da empresa (0054). Sem o SQL, a função não existe e nada acontece.
+  if (c) await supabase.rpc("registrar_consulta_publica", { p_token: token });
   const agora = dataHora(new Date().toISOString());
 
   return (

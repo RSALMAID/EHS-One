@@ -5,7 +5,7 @@ import { VazioLista } from "@/components/EstadoVazio";
 import { ehAdministrador } from "@/lib/nav";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
-import { editar, incluir, mudarSituacao } from "./actions";
+import { anonimizar, editar, incluir, mudarSituacao } from "./actions";
 
 type Props = { searchParams: Promise<{ erro?: string; ok?: string; q?: string; ver?: string; novo?: string }> };
 
@@ -29,6 +29,9 @@ export default async function EquipePage({ searchParams }: Props) {
     supabase.from("units").select("id, name").eq("organization_id", org.id),
     supabase.from("job_roles").select("id, name").eq("organization_id", org.id).order("name"),
   ]);
+  // Anonimizados (0054). Sem o SQL a coluna não existe: a consulta falha e ninguém aparece como anonimizado.
+  const { data: anon } = await supabase.from("workers").select("id, anonymized_at").eq("organization_id", org.id).not("anonymized_at", "is", null);
+  const anonimizados = new Set((anon ?? []).map((x) => x.id as string));
 
   const todos = pessoas ?? [];
   const ativos = todos.filter((p) => p.active);
@@ -172,14 +175,37 @@ export default async function EquipePage({ searchParams }: Props) {
                   {p.email ? ` · ${p.email}` : ""}
                 </p>
               </div>
-              <form action={mudarSituacao}>
-                <input type="hidden" name="id" value={p.id} />
-                <input type="hidden" name="ativo" value={p.active ? "nao" : "sim"} />
-                <button className={p.active ? "text-sm text-red-700 hover:underline" : "btn-ghost"}>
-                  {p.active ? "Desligar" : "Reativar"}
-                </button>
-              </form>
+              {anonimizados.has(p.id) ? (
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">Anonimizado (LGPD)</span>
+              ) : (
+                <form action={mudarSituacao}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <input type="hidden" name="ativo" value={p.active ? "nao" : "sim"} />
+                  <button className={p.active ? "text-sm text-red-700 hover:underline" : "btn-ghost"}>
+                    {p.active ? "Desligar" : "Reativar"}
+                  </button>
+                </form>
+              )}
             </div>
+            {!p.active && admin && !anonimizados.has(p.id) && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-sm text-slate-600">Anonimizar dados pessoais (LGPD)</summary>
+                <form action={anonimizar} className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <input type="hidden" name="id" value={p.id} />
+                  <p className="text-sm text-slate-600 sm:col-span-3">
+                    O nome vira “Ex-colaborador 0001” e o CPF, o e-mail e o login são apagados, também no histórico.
+                    Entregas de EPI, APR, PT, checklists e eventos continuam guardados, como a lei exige. Não tem volta.
+                  </p>
+                  <label className="text-sm sm:col-span-2">
+                    Motivo
+                    <input name="motivo" required className="input mt-1" placeholder="Ex.: pedido do titular dos dados" />
+                  </label>
+                  <div className="self-end">
+                    <button className="btn bg-red-700 hover:bg-red-800">Anonimizar</button>
+                  </div>
+                </form>
+              </details>
+            )}
             {p.active && (
               <details className="mt-2">
                 <summary className="cursor-pointer text-sm text-emerald-700">Editar</summary>

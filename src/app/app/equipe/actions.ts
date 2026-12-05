@@ -60,3 +60,16 @@ export async function mudarSituacao(formData: FormData) {
   revalidatePath(PATH);
   redirect(`${PATH}?ok=${encodeURIComponent(ativo ? "Trabalhador reativado." : "Trabalhador desligado. O histórico continua guardado.")}`);
 }
+
+/** Anonimiza um trabalhador desligado (LGPD): troca nome e apaga CPF, e-mail e login, mantendo os registros de SST. */
+export async function anonimizar(formData: FormData) {
+  await requireOrg();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("anonimizar_trabalhador", {
+    p_worker: String(formData.get("id")),
+    p_motivo: String(formData.get("motivo") ?? ""),
+  });
+  seErro(PATH, error);
+  revalidatePath(PATH);
+  redirect(`${PATH}?ver=desligados&ok=${encodeURIComponent(`Dados pessoais anonimizados: agora é ${data}.`)}`);
+}

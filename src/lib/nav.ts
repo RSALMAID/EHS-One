@@ -2,6 +2,7 @@ import {
   BriefcaseBusiness,
   Building2,
   ChartColumn,
+  History,
   ClipboardCheck,
   CreditCard,
   FileKey,
@@ -74,7 +75,10 @@ export const NAV: NavGroup[] = [
   {
     title: "Administração",
     admin: true,
-    items: [{ label: "Cadastros", href: "/app/cadastros", phase: "MVP", icon: Settings2 }],
+    items: [
+      { label: "Cadastros", href: "/app/cadastros", phase: "MVP", icon: Settings2 },
+      { label: "Histórico", href: "/app/historico", phase: "MVP", icon: History },
+    ],
   },
 ];
 

@@ -26,10 +26,11 @@ export default async function FichaEpiPage({ params }: Props) {
   const { trabalhador } = await params;
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: t }, { data: entregas }] = await Promise.all([
+  // CPF vem por função do banco (0054): completo para Proprietário e Profissional EHS, mascarado para os demais.
+  const [{ data: t }, { data: entregas }, { data: cpf }] = await Promise.all([
     supabase
       .from("workers")
-      .select("id, full_name, cpf, hired_at, sectors(name), job_roles(name)")
+      .select("id, full_name, hired_at, sectors(name), job_roles(name)")
       .eq("id", trabalhador)
       .maybeSingle(),
     supabase
@@ -37,11 +38,11 @@ export default async function FichaEpiPage({ params }: Props) {
       .select("id, delivered_on, quantity, reason, ca_number, signature_name, confirmed_at, signed_at, ppe_items(name)")
       .eq("worker_id", trabalhador)
       .order("delivered_on"),
+    supabase.rpc("worker_cpf", { p_worker: trabalhador }),
   ]);
   if (!t) notFound();
   const w = t as unknown as {
     full_name: string;
-    cpf: string | null;
     hired_at: string | null;
     sectors: { name: string } | null;
     job_roles: { name: string } | null;
@@ -59,7 +60,7 @@ export default async function FichaEpiPage({ params }: Props) {
       <p className="text-sm text-slate-600">{org.name}</p>
       <div className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
         <p><strong>Trabalhador:</strong> {w.full_name}</p>
-        <p><strong>CPF:</strong> {w.cpf ?? "—"}</p>
+        <p><strong>CPF:</strong> {(cpf as string | null) ?? "—"}</p>
         <p><strong>Cargo:</strong> {w.job_roles?.name ?? "—"}</p>
         <p><strong>Setor:</strong> {w.sectors?.name ?? "—"}</p>
         <p><strong>Admissão:</strong> {dataBR(w.hired_at)}</p>
