@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireOrg } from "@/lib/org";
-import { classificar, TIPOS_RISCO } from "@/lib/risco";
+import { faixaDe, lerMatriz, type Matriz } from "@/lib/matriz";
+import { TIPOS_RISCO } from "@/lib/risco";
 import { createClient } from "@/lib/supabase/server";
 import { BotaoImprimir } from "@/components/BotaoImprimir";
 
@@ -14,10 +15,11 @@ const COR_TIPO: Record<string, string> = {
   psicossocial: "#7c3aed", // roxo
 };
 
-// Tamanho do círculo pela classificação da matriz 5×5.
-function raio(nivel: number) {
-  const c = classificar(nivel).nome;
-  return c === "Crítico" ? 22 : c === "Alto" ? 17 : c === "Moderado" ? 12 : 8;
+// Tamanho do círculo pela faixa da matriz da empresa (a mais alta é a maior).
+function raio(m: Matriz, nivel: number) {
+  const f = faixaDe(m, nivel);
+  const passos = Math.max(1, m.bands.length - 1);
+  return Math.round(8 + (14 * f.indice) / passos);
 }
 
 type Risco = {
@@ -31,7 +33,7 @@ type Risco = {
 export default async function MapaRiscosPage() {
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: unidades }, { data: setores }, { data }] = await Promise.all([
+  const [{ data: unidades }, { data: setores }, { data }, matriz] = await Promise.all([
     supabase.from("units").select("id, name").eq("organization_id", org.id).order("name"),
     supabase.from("sectors").select("id, name, unit_id").eq("organization_id", org.id).order("name"),
     supabase
@@ -39,6 +41,7 @@ export default async function MapaRiscosPage() {
       .select("id, risk_type, hazard, level, activities(name, processes(sector_id))")
       .eq("organization_id", org.id)
       .order("level", { ascending: false }),
+    lerMatriz(supabase, org.id),
   ]);
   const riscos = (data ?? []) as unknown as Risco[];
   const doSetor = (sid: string) => riscos.filter((r) => r.activities?.processes?.sector_id === sid);
@@ -76,9 +79,9 @@ export default async function MapaRiscosPage() {
                     <p className="font-medium">{s.name}</p>
                     <div className="mt-2 flex min-h-12 flex-wrap items-center gap-2">
                       {rs.map((r) => (
-                        <svg key={r.id} width={raio(r.level) * 2} height={raio(r.level) * 2} aria-label={r.hazard}>
-                          <title>{`${TIPOS_RISCO[r.risk_type]}: ${r.hazard} (${classificar(r.level).nome})`}</title>
-                          <circle cx={raio(r.level)} cy={raio(r.level)} r={raio(r.level)} fill={COR_TIPO[r.risk_type]} />
+                        <svg key={r.id} width={raio(matriz, r.level) * 2} height={raio(matriz, r.level) * 2} aria-label={r.hazard}>
+                          <title>{`${TIPOS_RISCO[r.risk_type]}: ${r.hazard} (${faixaDe(matriz, r.level).nome})`}</title>
+                          <circle cx={raio(matriz, r.level)} cy={raio(matriz, r.level)} r={raio(matriz, r.level)} fill={COR_TIPO[r.risk_type]} />
                         </svg>
                       ))}
                       {!rs.length && <span className="text-xs text-slate-400">Sem riscos cadastrados</span>}
@@ -87,7 +90,7 @@ export default async function MapaRiscosPage() {
                       {rs.map((r) => (
                         <li key={r.id}>
                           <span className="inline-block h-2 w-2 rounded-full" style={{ background: COR_TIPO[r.risk_type] }} />{" "}
-                          {r.hazard} · {classificar(r.level).nome} ({r.level}) · {r.activities.name}
+                          {r.hazard} · {faixaDe(matriz, r.level).nome} ({r.level}) · {r.activities.name}
                         </li>
                       ))}
                     </ul>

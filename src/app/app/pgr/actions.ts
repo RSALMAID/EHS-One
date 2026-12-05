@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { campo, seErro } from "@/lib/form";
+import { lerMatriz, matrizPadrao, SITUACAO_RISCO } from "@/lib/matriz";
+import { ehAdministrador } from "@/lib/nav";
 import { requireOrg, usuarioLogado } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
@@ -65,6 +67,12 @@ export async function salvarRisco(formData: FormData) {
     redirect(`${path}?erro=${encodeURIComponent("Preencha perigo, severidade e probabilidade.")}`);
   }
   const supabase = await createClient();
+  const matriz = await lerMatriz(supabase, org.id);
+  const cabe = (n: number | null) => n === null || n <= matriz.size;
+  if (![severidade, probabilidade, nota(formData, "sev_residual"), nota(formData, "prob_residual")].every(cabe)) {
+    redirect(`${path}?erro=${encodeURIComponent(`Na matriz ${matriz.size}x${matriz.size}, use valores de 1 a ${matriz.size}.`)}`);
+  }
+  const situacao = String(formData.get("situacao") ?? "ativo");
   const dados = {
     organization_id: org.id,
     activity_id: atividade,
@@ -79,9 +87,20 @@ export async function salvarRisco(formData: FormData) {
     residual_severity: nota(formData, "sev_residual"),
     residual_probability: nota(formData, "prob_residual"),
   };
-  const { data, error } = id
-    ? await supabase.from("risks").update(dados).eq("id", id).select("id").single()
-    : await supabase.from("risks").insert(dados).select("id").single();
+  // Campos do SQL 0055: se ainda não rodou, grava sem eles.
+  const novos = {
+    status: situacao in SITUACAO_RISCO ? situacao : "ativo",
+    additional_controls: campo(formData, "controles_adicionais"),
+    matrix_size: matriz.size,
+  };
+  const gravar = (d: typeof dados | (typeof dados & typeof novos)) =>
+    id
+      ? supabase.from("risks").update(d).eq("id", id).select("id").single()
+      : supabase.from("risks").insert(d).select("id").single();
+  let { data, error } = await gravar({ ...dados, ...novos });
+  if (error && /matrix_size|additional_controls|status/.test(error.message) && /column|schema cache/i.test(error.message)) {
+    ({ data, error } = await gravar(dados));
+  }
   seErro(path, error);
 
   const riscoId = data!.id as string;
@@ -138,4 +157,44 @@ export async function criarAcaoDoRisco(formData: FormData) {
   seErro(path, error);
   revalidatePath(path);
   revalidatePath("/app/acoes");
+}
+
+/** Salva a matriz de risco da empresa (3x3, 4x4 ou 5x5). */
+export async function salvarMatriz(formData: FormData) {
+  const org = await requireOrg();
+  const path = `${PATH}/matriz`;
+  if (!ehAdministrador(org.role)) redirect(path);
+  const tamanho = Number(formData.get("tamanho"));
+  if (![3, 4, 5].includes(tamanho)) redirect(`${path}?erro=${encodeURIComponent("Escolha 3x3, 4x4 ou 5x5.")}`);
+  const padrao = matrizPadrao(tamanho);
+  const nomes = (prefixo: string, base: string[]) =>
+    base.map((b, i) => String(formData.get(`${prefixo}${i + 1}`) ?? "").trim() || b);
+  const faixas = [0, 1, 2, 3]
+    .map((i) => ({ nome: String(formData.get(`faixa_nome${i}`) ?? "").trim(), min: Number(formData.get(`faixa_min${i}`)) }))
+    .filter((f) => f.nome && Number.isInteger(f.min) && f.min > 0);
+  const supabase = await createClient();
+  const { error } = await supabase.from("risk_matrices").upsert({
+    organization_id: org.id,
+    size: tamanho,
+    severity_labels: nomes("sev", padrao.severity_labels),
+    probability_labels: nomes("prob", padrao.probability_labels),
+    bands: faixas,
+  });
+  seErro(path, error);
+  revalidatePath(PATH, "layout");
+  redirect(`${path}?ok=1`);
+}
+
+/** Publica uma revisão do inventário (cópia fixa). */
+export async function publicarRevisao(formData: FormData) {
+  const org = await requireOrg();
+  const path = `${PATH}/revisoes`;
+  if (!ehAdministrador(org.role)) redirect(path);
+  const motivo = campo(formData, "motivo");
+  if (!motivo) redirect(`${path}?erro=${encodeURIComponent("Escreva o motivo da revisão.")}`);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("publicar_revisao_pgr", { p_org: org.id, p_motivo: motivo });
+  seErro(path, error);
+  revalidatePath(path);
+  redirect(`${path}?ok=${data}`);
 }

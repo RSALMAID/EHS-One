@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Erro } from "@/components/Erro";
 import { requireOrg } from "@/lib/org";
-import { classificar } from "@/lib/risco";
+import { AVISO_PGR, extrasDosRiscos, faixaDe, lerMatriz } from "@/lib/matriz";
 import { createClient } from "@/lib/supabase/server";
 import { adicionarAtividade, adicionarProcesso, removerAtividade, removerProcesso } from "./actions";
 
@@ -11,24 +11,27 @@ export default async function PgrPage({ searchParams }: Props) {
   const { erro } = await searchParams;
   const org = await requireOrg();
   const supabase = await createClient();
-  const [{ data: unidades }, { data: setores }, { data: processos }, { data: atividades }, { data: riscos }] =
+  const [{ data: unidades }, { data: setores }, { data: processos }, { data: atividades }, { data: riscos }, matriz, extras] =
     await Promise.all([
       supabase.from("units").select("id, name").eq("organization_id", org.id).order("name"),
       supabase.from("sectors").select("id, name, unit_id").eq("organization_id", org.id).order("name"),
       supabase.from("processes").select("id, name, sector_id").eq("organization_id", org.id).order("name"),
       supabase.from("activities").select("id, name, process_id").eq("organization_id", org.id).order("name"),
-      supabase.from("risks").select("activity_id, level").eq("organization_id", org.id),
+      supabase.from("risks").select("id, activity_id, level").eq("organization_id", org.id),
+      lerMatriz(supabase, org.id),
+      extrasDosRiscos(supabase, org.id),
     ]);
 
   const resumo = (atividadeId: string) => {
     const rs = (riscos ?? []).filter((r) => r.activity_id === atividadeId);
     const max = Math.max(0, ...rs.map((r) => r.level ?? 0));
-    return { total: rs.length, pior: rs.length ? classificar(max) : null };
+    return { total: rs.length, pior: rs.length ? faixaDe(matriz, max) : null };
   };
-  const contagem = ["Crítico", "Alto", "Moderado", "Baixo"].map((nome) => ({
-    nome,
-    n: (riscos ?? []).filter((r) => classificar(r.level).nome === nome).length,
+  const contagem = [...matriz.bands].reverse().map((b) => ({
+    nome: b.nome,
+    n: (riscos ?? []).filter((r) => faixaDe(matriz, r.level).nome === b.nome).length,
   }));
+  const reavaliar = [...extras.values()].filter((x) => x.matrix_size !== matriz.size).length;
 
   return (
     <div>
@@ -42,6 +45,8 @@ export default async function PgrPage({ searchParams }: Props) {
         <div className="flex gap-2">
           <Link href="/app/pgr/mapa" className="btn-ghost">Mapa de riscos</Link>
           <Link href="/app/pgr/inventario" className="btn-ghost">Inventário de riscos</Link>
+          <Link href="/app/pgr/matriz" className="btn-ghost">Matriz {matriz.size}x{matriz.size}</Link>
+          <Link href="/app/pgr/revisoes" className="btn-ghost">Revisões</Link>
         </div>
       </div>
       <Erro mensagem={erro} />
@@ -49,6 +54,12 @@ export default async function PgrPage({ searchParams }: Props) {
       <p className="mt-4 text-sm text-slate-700">
         {(riscos ?? []).length} riscos: {contagem.map((c) => `${c.n} ${c.nome.toLowerCase()}`).join(" · ")}
       </p>
+      {reavaliar > 0 && (
+        <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
+          {reavaliar} risco(s) marcados <strong>Reavaliar</strong>: foram avaliados em outra matriz. Abra a atividade e salve o risco de novo.
+        </p>
+      )}
+      <p className="mt-2 text-xs text-slate-500">{AVISO_PGR}</p>
 
       {!setores?.length && (
         <p className="mt-6 rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
