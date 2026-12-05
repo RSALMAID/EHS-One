@@ -10,7 +10,8 @@ import { conceder, revogar } from "./actions";
 
 const PERFIL: Record<string, string> = {
   proprietario: "Proprietário",
-  admin_ehs: "Administrador EHS",
+  admin_ehs: "Profissional EHS",
+  auditor: "Auditor",
   gestor: "Gestor",
   medico: "Médico do trabalho",
   consultor: "Consultor",

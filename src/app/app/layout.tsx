@@ -8,8 +8,9 @@ import { type Aviso, Topbar } from "@/components/Topbar";
 import { hoje } from "@/lib/datas";
 import { liberado, modulosLiberados } from "@/lib/modulos";
 import { ehAdministrador } from "@/lib/nav";
-import { ehEquipe, empresaBloqueada, inicioDoPerfil, requireOrg } from "@/lib/org";
+import { ehEquipe, empresaBloqueada, exigeMfa, inicioDoPerfil, requireOrg } from "@/lib/org";
 import { FaixaSituacao } from "@/components/FaixaSituacao";
+import { mfaOk, telaMfa } from "@/lib/mfa";
 import { createClient } from "@/lib/supabase/server";
 
 /** Contagens do sino de avisos. Uma falha (tabela ausente) só zera o aviso. */
@@ -43,6 +44,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     supabase.rpc("is_platform_admin"),
     cookies(),
   ]);
+  // Administrador da empresa ou da plataforma só entra com a verificação em duas etapas.
+  if ((exigeMfa(org.role) || adminPlataforma === true) && !(await mfaOk())) redirect(telaMfa("/app"));
   const ativos = vencido ? [] : modulos;
   const lista = vencido ? [] : await avisos(org.id, modulos);
   const painel = liberado(ativos, "dashboard");

@@ -13,11 +13,14 @@ create function pg_temp.como(u uuid) returns void language plpgsql as $$
 begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', u::text, true);
+  -- desde a 0052 administradores só gravam com MFA: o teste entra como sessão confirmada (aal2)
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'aal', 'aal2')::text, true);
 end $$;
 create function pg_temp.admin() returns void language plpgsql as $$
 begin
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '', true);
 end $$;
 create function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
 begin

@@ -4,7 +4,8 @@ import { AbasMeu } from "@/components/AbasMeu";
 import { BotaoSair } from "@/components/meu/BotaoSair";
 import { MeuOffline } from "@/components/meu/MeuOffline";
 import { liberado, modulosLiberados } from "@/lib/modulos";
-import { ehEquipe, empresaBloqueada, requireOrg } from "@/lib/org";
+import { ehEquipe, empresaBloqueada, exigeMfa, requireOrg } from "@/lib/org";
+import { mfaOk, telaMfa } from "@/lib/mfa";
 import { LogoSimbolo } from "@/components/Logo";
 
 const ABAS = [
@@ -18,6 +19,7 @@ const ABAS = [
 export default async function MeuLayout({ children }: { children: React.ReactNode }) {
   const org = await requireOrg();
   if (org.role === "executivo") redirect("/painel");
+  if (exigeMfa(org.role) && !(await mfaOk())) redirect(telaMfa("/meu"));
   const equipe = ehEquipe(org.role);
   const modulos = await modulosLiberados(org.id);
   const abas = ABAS.filter((a) => liberado(modulos, a.module)).map(({ href, label, icone }) => ({ href, label, icone }));
