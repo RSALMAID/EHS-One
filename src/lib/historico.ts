@@ -14,6 +14,7 @@ export const NOME_TABELA: Record<string, string> = {
   risks: "PGR: risco",
   risk_job_roles: "PGR: risco por cargo",
   risk_matrices: "PGR: matriz de risco",
+  ppe_risks: "EPI x risco do PGR",
   pgr_revisions: "PGR: revisão do inventário",
   action_plans: "Plano de ação",
   actions: "Ação",

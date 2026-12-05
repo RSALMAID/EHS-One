@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ConteudoEpi } from "@/lib/biblioteca";
-import { campo, seErro } from "@/lib/form";
+import { nomeArquivo } from "@/lib/acoes";
+import { categoriaSugerida, CATEGORIAS_EPI } from "@/lib/caepi";
+import { campo, seErro, voltaSegura } from "@/lib/form";
 import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
@@ -25,14 +27,27 @@ function dadosItem(formData: FormData) {
   };
 }
 
+/** Campos do SQL 0056 (categoria, finalidade…). Se o SQL ainda não rodou, o EPI é gravado sem eles. */
+function dadosNovos(formData: FormData) {
+  const cat = String(formData.get("categoria") ?? "");
+  return {
+    category: cat in CATEGORIAS_EPI ? cat : null,
+    purpose: campo(formData, "finalidade"),
+    restrictions: campo(formData, "restricoes"),
+    description: campo(formData, "descricao"),
+    reference: campo(formData, "referencia"),
+  };
+}
+const faltaColuna = (e: { message: string } | null) => !!e && /column|schema cache/i.test(e.message);
+
 export async function adicionarItem(formData: FormData) {
   const org = await requireOrg();
   const dados = dadosItem(formData);
   if (!dados.name) return;
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("ppe_items")
-    .insert({ ...dados, organization_id: org.id, stock: inteiro(formData, "estoque") ?? 0 });
+  const base = { ...dados, organization_id: org.id, stock: inteiro(formData, "estoque") ?? 0 };
+  let { error } = await supabase.from("ppe_items").insert({ ...base, ...dadosNovos(formData) });
+  if (faltaColuna(error)) ({ error } = await supabase.from("ppe_items").insert(base));
   seErro(PATH, error);
   revalidatePath(PATH);
 }
@@ -44,10 +59,9 @@ export async function salvarItem(formData: FormData) {
   const dados = dadosItem(formData);
   if (!dados.name) return;
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("ppe_items")
-    .update({ ...dados, active: formData.get("ativo") === "on" })
-    .eq("id", id);
+  const base = { ...dados, active: formData.get("ativo") === "on" };
+  let { error } = await supabase.from("ppe_items").update({ ...base, ...dadosNovos(formData) }).eq("id", id);
+  if (faltaColuna(error)) ({ error } = await supabase.from("ppe_items").update(base).eq("id", id));
   seErro(path, error);
   revalidatePath(path);
 }
@@ -60,6 +74,13 @@ export async function movimentarEstoque(formData: FormData) {
   const qtd = Number(formData.get("quantidade"));
   if (!Number.isInteger(qtd) || qtd === 0) return;
   const supabase = await createClient();
+  // Desde o 0056 o banco registra o movimento com motivo e quem fez.
+  const { error: eRpc } = await supabase.rpc("movimentar_estoque", { p_item: id, p_qtd: qtd, p_motivo: campo(formData, "motivo") });
+  if (!eRpc || !/could not find the function|does not exist/i.test(eRpc.message)) {
+    seErro(path, eRpc);
+    revalidatePath(path);
+    return;
+  }
   const { data: item } = await supabase.from("ppe_items").select("stock").eq("id", id).single();
   if (!item) return;
   const novo = item.stock + qtd;
@@ -135,7 +156,7 @@ export async function registrarEntrega(formData: FormData) {
       );
     }
   }
-  const { data: nova, error } = await supabase.from("ppe_deliveries").insert({
+  const entrega = {
     organization_id: org.id,
     worker_id: trabalhador,
     ppe_item_id: item,
@@ -143,7 +164,11 @@ export async function registrarEntrega(formData: FormData) {
     delivered_on: campo(formData, "data") ?? undefined,
     reason: String(formData.get("motivo") ?? "primeira"),
     signature_name: pelo_app ? null : assinatura,
-  }).select("id").single();
+  };
+  // Tamanho e substituição são do SQL 0056: sem ele, grava a entrega como antes.
+  const extras = { size: campo(formData, "tamanho"), replaces_id: campo(formData, "substitui") };
+  let { data: nova, error } = await supabase.from("ppe_deliveries").insert({ ...entrega, ...extras }).select("id").single();
+  if (faltaColuna(error)) ({ data: nova, error } = await supabase.from("ppe_deliveries").insert(entrega).select("id").single());
   seErro(path, error);
   if (!pelo_app && imagem.startsWith("data:image/png;base64,")) {
     const h = await headers();
@@ -206,4 +231,77 @@ export async function adicionarEpisDaBiblioteca(formData: FormData) {
     seErro(PATH, error);
   }
   revalidatePath(PATH);
+}
+
+/** Adiciona ao cadastro da empresa um EPI escolhido no catálogo de CAs. */
+export async function adicionarDoCatalogo(formData: FormData) {
+  const org = await requireOrg();
+  const ca = campo(formData, "ca");
+  const volta = voltaSegura(formData.get("voltar"), `${PATH}/catalogo`);
+  if (!ca) return;
+  const supabase = await createClient();
+  const { data: c } = await supabase.from("ca_catalog").select("*").eq("ca", ca).maybeSingle();
+  if (!c) redirect(`${PATH}/catalogo?erro=${encodeURIComponent(`CA ${ca} não está no catálogo.`)}`);
+  const { data: ja } = await supabase.from("ppe_items").select("id").eq("organization_id", org.id).eq("ca_number", ca).limit(1).maybeSingle();
+  if (ja) redirect(`${PATH}/${ja.id}`);
+  const nome = [c.equipment, c.reference].filter(Boolean).join(" · ").slice(0, 200) || `EPI CA ${ca}`;
+  const { data: novo, error } = await supabase
+    .from("ppe_items")
+    .insert({
+      organization_id: org.id,
+      name: nome,
+      ca_number: ca,
+      ca_valid_until: c.valid_until,
+      manufacturer: c.manufacturer,
+      stock: 0,
+      category: categoriaSugerida(c.equipment),
+      purpose: c.approved_for,
+      restrictions: c.restrictions,
+      description: c.description,
+      reference: [c.brand_mark && `Marcação: ${c.brand_mark}`, c.reference && `Ref.: ${c.reference}`, c.color && `Cor: ${c.color}`]
+        .filter(Boolean)
+        .join(" · ") || null,
+    })
+    .select("id")
+    .single();
+  seErro(volta, error);
+  revalidatePath(PATH);
+  redirect(`${PATH}/${novo!.id}?novo=1`);
+}
+
+/** Devolução de uma entrega (volta ao estoque quando marcado e o EPI não foi perdido nem danificado). */
+export async function devolverEntrega(formData: FormData) {
+  await requireOrg();
+  const volta = voltaSegura(formData.get("voltar"), `${PATH}/entregas`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("devolver_epi", {
+    p_entrega: String(formData.get("id")),
+    p_data: campo(formData, "data"),
+    p_motivo: campo(formData, "motivo"),
+    p_estoque: formData.get("estoque") === "on",
+  });
+  seErro(volta, error);
+  revalidatePath(PATH, "layout");
+  redirect(volta);
+}
+
+const ANEXO_TIPOS = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+/** Anexo do EPI (certificado do CA, foto): arquivo privado, até 5 MB. */
+export async function anexarArquivo(formData: FormData) {
+  const org = await requireOrg();
+  const id = String(formData.get("id"));
+  const path = `${PATH}/${id}`;
+  const arquivo = formData.get("arquivo");
+  if (!(arquivo instanceof File) || arquivo.size === 0) return;
+  if (arquivo.size > 5 * 1024 * 1024 || !ANEXO_TIPOS.includes(arquivo.type)) {
+    redirect(`${path}?erro=${encodeURIComponent("Envie PDF, JPG, PNG ou WEBP de até 5 MB.")}`);
+  }
+  const supabase = await createClient();
+  const caminho = `${org.id}/epi/${id}/${nomeArquivo(arquivo.name)}`;
+  const { error: e1 } = await supabase.storage.from("evidencias").upload(caminho, arquivo, { contentType: arquivo.type });
+  seErro(path, e1);
+  const { error } = await supabase.from("ppe_items").update({ attachment_path: caminho, attachment_name: arquivo.name }).eq("id", id);
+  seErro(path, error);
+  revalidatePath(path);
 }

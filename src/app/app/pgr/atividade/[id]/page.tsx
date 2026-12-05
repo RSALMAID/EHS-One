@@ -69,6 +69,14 @@ export default async function AtividadePage({ params, searchParams }: Props) {
     lerMatriz(supabase, org.id),
     extrasDosRiscos(supabase, org.id),
   ]);
+  // EPI x risco (SQL 0056): sem a tabela, a lista fica vazia.
+  const [{ data: epis }, { data: episRisco }] = await Promise.all([
+    supabase.from("ppe_items").select("id, name, ca_number").eq("organization_id", org.id).eq("active", true).order("name"),
+    supabase.from("ppe_risks").select("risk_id, ppe_item_id").eq("organization_id", org.id),
+  ]);
+  const temEpiRisco = episRisco !== null;
+  const episDo = (riscoId: string) => (episRisco ?? []).filter((v) => v.risk_id === riscoId).map((v) => v.ppe_item_id);
+  const nomeEpi = (eid: string) => epis?.find((e) => e.id === eid)?.name ?? "";
   const riscos = ((riscosBase ?? []) as Risco[]).map((r) => ({ ...r, ...extras.get(r.id) }));
   const notas = Array.from({ length: matriz.size }, (_, i) => i + 1);
   const cabe = (n: number | null | undefined) => (n && n <= matriz.size ? n : "");
@@ -179,6 +187,21 @@ export default async function AtividadePage({ params, searchParams }: Props) {
           ))}
         </select>
       </label>
+      {temEpiRisco && (
+        <fieldset className="text-sm sm:col-span-2">
+          <legend>EPIs que controlam este risco</legend>
+          <input type="hidden" name="epis_ok" value="1" />
+          <div className="mt-1 flex flex-wrap gap-3">
+            {(epis ?? []).map((e) => (
+              <label key={e.id} className="flex items-center gap-1">
+                <input type="checkbox" name="epis" value={e.id} defaultChecked={r ? episDo(r.id).includes(e.id) : false} /> {e.name}
+                {e.ca_number && <span className="text-xs text-slate-500">CA {e.ca_number}</span>}
+              </label>
+            ))}
+            {!epis?.length && <span className="text-slate-500">Cadastre EPIs no módulo EPI.</span>}
+          </div>
+        </fieldset>
+      )}
       <label className="text-sm">
         Nº de trabalhadores expostos
         <input name="expostos" type="number" min={0} defaultValue={(r ?? sug)?.exposed_count ?? ""} className="input mt-1" />
@@ -236,6 +259,11 @@ export default async function AtividadePage({ params, searchParams }: Props) {
                 {cargosDo(r.id).map(nomeCargo).join(", ") || "—"}
                 {r.exposed_count != null && ` (${r.exposed_count} pessoas)`}
               </p>
+              {episDo(r.id).length > 0 && (
+                <p className="mt-1 text-slate-600">
+                  <span className="text-slate-500">EPIs:</span> {episDo(r.id).map(nomeEpi).join(", ")}
+                </p>
+              )}
               {acoesDoRisco.length > 0 && (
                 <div className="mt-1 text-slate-600">
                   <span className="text-slate-500">Ações:</span>
