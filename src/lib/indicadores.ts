@@ -18,13 +18,18 @@ type Rpc = {
   meses: { mes: number; eventos: number; desvios: number; comLesao: number; comAfastamento: number; dias: number }[];
   porTipo: Record<string, number> | null;
   acoes: { abertas: number; atrasadas: number; concluidasNoAno: number };
+  /** Só vem com o módulo Checklists digitais ligado e a 0053 no banco. */
+  inspecoes?: { concluidas: number; conformes: number; naoConformidades: number; porMes: [number, number][] } | null;
 };
+
+/** % de atendimento = Sim ÷ (Sim + Não); sem respostas aplicáveis, null. */
+const atendimento = (sim: number, nao: number) => (sim + nao ? Math.round((sim / (sim + nao)) * 100) : null);
 
 /**
  * Tudo o que o Painel mostra para um ano, com filtro opcional de unidade ou setor.
  * Usa a função do banco painel_indicadores (0021), que também atende o perfil Executivo.
  * Se o banco ainda não tem a 0021, cai nas consultas diretas (sem filtro).
- * Na V1 o painel não usa HHT, inspeções nem DDS (módulos retirados).
+ * Na V1 o painel não usa HHT nem DDS (módulos retirados). Checklists só com o módulo ligado.
  */
 export async function indicadores(orgId: string, ano: number, filtro: FiltroPainel = {}) {
   const supabase = await createClient();
@@ -59,7 +64,16 @@ function montar(r: Rpc) {
     comAfastamento: m.comAfastamento,
     dias: m.dias,
   }));
-  return { meses, total: totais(meses), porTipo: r.porTipo ?? {}, acoes: r.acoes };
+  const i = r.inspecoes;
+  const inspecoes = i
+    ? {
+        concluidas: i.concluidas,
+        naoConformidades: i.naoConformidades,
+        atendimento: atendimento(i.conformes, i.naoConformidades),
+        atendimentoMes: i.porMes.map(([sim, nao]) => atendimento(sim, nao)),
+      }
+    : null;
+  return { meses, total: totais(meses), porTipo: r.porTipo ?? {}, acoes: r.acoes, inspecoes };
 }
 
 export type Indicadores = Awaited<ReturnType<typeof indicadores>>;
@@ -111,5 +125,5 @@ async function indicadoresDireto(orgId: string, ano: number) {
     concluidasNoAno: lista.filter((a) => a.status === "concluida" && a.closed_at?.startsWith(String(ano))).length,
   };
 
-  return { meses, total: totais(meses), porTipo, acoes: acoesResumo };
+  return { meses, total: totais(meses), porTipo, acoes: acoesResumo, inspecoes: null };
 }

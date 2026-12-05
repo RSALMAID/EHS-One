@@ -2,6 +2,8 @@ import Link from "next/link";
 import { VERSAO_TERMO } from "@/lib/lgpd";
 import { minhaEquipe, pendencias } from "@/lib/equipe";
 import { meusDados } from "@/lib/meu";
+import { liberado, modulosLiberados } from "@/lib/modulos";
+import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function MeuInicio() {
@@ -13,7 +15,7 @@ export default async function MeuInicio() {
     .select("id", { count: "exact", head: true })
     .eq("worker_id", trabalhador.id)
     .is("signed_at", null);
-  const [termo, equipe] = await Promise.all([
+  const [termo, equipe, modulos] = await Promise.all([
     supabase
       .from("privacy_consents")
       .select("id", { count: "exact", head: true })
@@ -21,6 +23,7 @@ export default async function MeuInicio() {
       .eq("term_version", VERSAO_TERMO)
       .is("revoked_at", null),
     minhaEquipe(),
+    requireOrg().then((o) => modulosLiberados(o.id)),
   ]);
   const equipePend = equipe.filter((m) => pendencias(m) > 0).length;
   // Sem o script 0028 no banco a consulta falha: não mostra o aviso.
@@ -61,6 +64,13 @@ export default async function MeuInicio() {
         <p className="font-semibold">APR e PT</p>
         <p className="text-sm">{assinar ? `${assinar} assinatura(s) esperando por você` : "Análise de risco e permissão de trabalho"}</p>
       </Link>
+
+      {liberado(modulos, "inspecoes") && (
+        <Link href="/meu/inspecoes" className="block rounded-xl border border-slate-200 bg-white shadow-sm p-4">
+          <p className="font-semibold">Checklists</p>
+          <p className="text-sm">Fazer um checklist no local, com foto</p>
+        </Link>
+      )}
 
       <Link href="/meu/acoes" className="block rounded-xl border border-slate-200 bg-white shadow-sm p-4">
         <p className="font-semibold">Minhas ações</p>

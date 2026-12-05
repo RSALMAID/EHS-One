@@ -1,4 +1,4 @@
-import { BadgeCheck, ChartColumn, FileKey, HardHat, ListChecks, ShieldAlert, Siren, Smartphone } from "lucide-react";
+import { BadgeCheck, ChartColumn, ClipboardCheck, FileKey, HardHat, ListChecks, ShieldAlert, Siren, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { LogoSimbolo } from "@/components/Logo";
 import { Moldura } from "@/components/site/Moldura";
@@ -10,6 +10,7 @@ const MODULOS = [
   { icone: Siren, titulo: "Eventos e desvios", texto: "Relato em um minuto, com foto, e investigação de causas." },
   { icone: BadgeCheck, titulo: "APR digital", texto: "Análise preliminar de risco montada e assinada em campo." },
   { icone: FileKey, titulo: "Permissão de trabalho", texto: "Altura, quente, espaço confinado, elétrica e outras, com checklist." },
+  { icone: ClipboardCheck, titulo: "Checklists digitais", texto: "Checklist de equipamentos com foto e assinatura; cada “Não” vira desvio." },
   { icone: ChartColumn, titulo: "Indicadores", texto: "Eventos, desvios, ações e pirâmide de Bird num painel só." },
 ];
 
@@ -30,7 +31,7 @@ export default function Home() {
               Toda a gestão de SST da sua empresa num sistema só.
             </h1>
             <p className="mt-4 max-w-xl text-lg text-slate-600">
-              PGR, APR, PT, EPI, eventos, plano de ação e indicadores, com o trabalhador participando pelo celular,
+              PGR, APR, PT, checklists, EPI, eventos, plano de ação e indicadores, com o trabalhador participando pelo celular,
               até sem internet.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
