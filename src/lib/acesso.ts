@@ -29,6 +29,7 @@ export function caminhoLivre(path: string): boolean {
     path === "/manifest.webmanifest" ||
     path === "/sw.js" ||
     path === "/offline" ||
-    path.startsWith("/icone/")
+    path.startsWith("/icone/") ||
+    path.startsWith("/consulta/apr/")
   );
 }

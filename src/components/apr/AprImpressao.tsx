@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { consultaPublicaApr } from "@/app/app/apr/actions";
 import { BotaoImprimir } from "@/components/BotaoImprimir";
+import { Erro } from "@/components/Erro";
 import { dataHora, numeroApr, PAPEIS, STATUS_APR } from "@/lib/apr";
 import { origemDoSite, qrSvg } from "@/lib/qr";
 import { dataBR } from "@/lib/datas";
@@ -12,7 +14,7 @@ import type { Blocos } from "@/lib/aprBlocos";
 import { ResumoBlocos } from "./AprMontar";
 
 /** Folha da APR para imprimir ou salvar em PDF (pelo navegador), com logo, revisão, código de verificação e QR de consulta. */
-export async function AprImpressao({ id, base }: { id: string; base: "/app" | "/meu" }) {
+export async function AprImpressao({ id, base, erro }: { id: string; base: "/app" | "/meu"; erro?: string }) {
   const org = await requireOrg();
   const supabase = await createClient();
   const [{ data: apr }, { data: etapas }, { data: assinaturas }, { data: pessoas }, { data: revs }, { data: empresa }] = await Promise.all([
@@ -30,11 +32,20 @@ export async function AprImpressao({ id, base }: { id: string; base: "/app" | "/
   if (!apr) notFound();
   const logo = await urlLogo(supabase, org.id);
   const site = await origemDoSite();
-  const consulta = `${site}/meu/apr/${id}`;
+  // Consulta pública pelo QR (SQL 0048). Sem o SQL, o QR continua levando à APR com login.
+  const [linkRes, { data: podeEditar }, { data: podeFinalizar }] = await Promise.all([
+    supabase.rpc("apr_public_link", { p_id: id }),
+    supabase.rpc("can_edit_apr", { p: id }),
+    supabase.rpc("can_finalize_apr", { p_id: id }),
+  ]);
+  const link = linkRes.error ? null : ((linkRes.data ?? [])[0] as { token: string; enabled: boolean } | undefined) ?? null;
+  const podeLigar = !!link && (podeEditar === true || podeFinalizar === true);
   const nome = new Map<string, string>(((pessoas ?? []) as { id: string; full_name: string }[]).map((p) => [p.id, p.full_name]));
   const rev = revs?.[0];
   const vigente = ["aprovada", "encerrada"].includes(apr.status) && !!rev;
   const setor = (apr.sectors as unknown as { name: string } | null)?.name;
+  const publica = !!link?.enabled && vigente;
+  const consulta = publica ? `${site}/consulta/apr/${link!.token}` : `${site}/meu/apr/${id}`;
   const exec = (apr.contractors as unknown as { name: string } | null)?.name;
 
   return (
@@ -43,6 +54,29 @@ export async function AprImpressao({ id, base }: { id: string; base: "/app" | "/
         <Link href={`${base}/apr/${id}`} className="text-sm text-emerald-700 underline">← Voltar para a APR</Link>
         <BotaoImprimir />
       </div>
+      <div className="print:hidden">
+        <Erro mensagem={erro} />
+      </div>
+      {link && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm print:hidden">
+          <p className="text-slate-700">
+            <strong>Consulta pública pelo QR:</strong>{" "}
+            {link.enabled
+              ? vigente
+                ? "ligada. Quem ler o QR vê a última versão finalizada, sem login e sem dados pessoais."
+                : "ligada, mas só aparece depois que a APR for finalizada. Até lá o QR pede login."
+              : "desligada. O QR leva à APR no sistema, com login."}
+          </p>
+          {podeLigar && (
+            <form action={consultaPublicaApr}>
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="base" value={base} />
+              <input type="hidden" name="ligar" value={link.enabled ? "nao" : "sim"} />
+              <button className="btn-ghost">{link.enabled ? "Desligar consulta pública" : "Ligar consulta pública"}</button>
+            </form>
+          )}
+        </div>
+      )}
       <article className="relative rounded-lg border border-slate-300 bg-white p-6 text-[13px] leading-snug text-slate-900 print:border-0 print:p-0">
         {!vigente && (
           <p className="pointer-events-none absolute right-6 top-24 -rotate-6 rounded border-4 border-red-300 px-3 py-1 text-xl font-black uppercase text-red-300 print:right-0">
@@ -135,7 +169,11 @@ export async function AprImpressao({ id, base }: { id: string; base: "/app" | "/
           <div className="size-24 shrink-0" dangerouslySetInnerHTML={{ __html: qrSvg(consulta) }} />
           <div className="text-xs text-slate-600">
             <p className="font-semibold text-slate-800">Consulta e conferência</p>
-            <p>Leia o QR com o celular e entre no EHS One para ver a versão vigente desta APR. Vale sempre a versão do sistema.</p>
+            <p>
+              {publica
+                ? "Leia o QR com o celular para conferir a última versão finalizada desta APR, sem login. Vale sempre a versão do sistema."
+                : "Leia o QR com o celular e entre no EHS One para ver a versão vigente desta APR. Vale sempre a versão do sistema."}
+            </p>
             {vigente && rev ? (
               <p className="mt-1">Revisão R{rev.revision} aprovada em {dataHora(rev.approved_at)} · código de verificação {rev.hash.slice(0, 16)}</p>
             ) : (
