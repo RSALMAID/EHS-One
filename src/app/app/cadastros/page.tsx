@@ -10,7 +10,7 @@ const DESCRICAO: Record<string, string> = {
   "/app/setores": "Áreas de cada unidade, base do PGR e dos relatórios",
   "/app/cargos": "Funções, riscos e EPIs exigidos",
   "/app/trabalhadores": "Cadastro, vínculo, líder e convite ao Meu EHS",
-  "/app/permissoes": "Quem aprova e finaliza APR e quem valida modelos",
+  "/app/permissoes": "Quem finaliza APR, quem libera PT e quem valida modelos",
 };
 
 /** Tela à parte dos cadastros da empresa, só para quem tem perfil administrador. */
