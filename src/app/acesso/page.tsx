@@ -12,7 +12,10 @@ export default async function AcessoPage({ searchParams }: Props) {
         O EHS One está em fase de testes. Digite o código de acesso para continuar.
       </p>
       {erro && (
-        <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">Código incorreto.</p>
+        <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">
+          Código incorreto. Confira se é o mesmo que está na variável CODIGO_ACESSO da Vercel
+          (maiúsculas, minúsculas, espaços e aspas não importam).
+        </p>
       )}
       <form action={liberarAcesso} className="mt-6 space-y-4">
         <input type="hidden" name="next" value={next ?? "/"} />
@@ -20,10 +23,13 @@ export default async function AcessoPage({ searchParams }: Props) {
           Código de acesso
           <input
             name="codigo"
-            type="password"
+            type="text"
             required
             autoFocus
             autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             className="input mt-1"
           />
         </label>
