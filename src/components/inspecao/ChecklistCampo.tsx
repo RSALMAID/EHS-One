@@ -235,7 +235,7 @@ export function ChecklistCampo({
                       accept="image/*"
                       capture="environment"
                       onChange={(e) => muda(it.id, { foto: e.target.files?.[0] })}
-                      className="mt-1 block w-full text-xs"
+                      className="mt-1 block w-full text-xs file:mr-3 file:min-h-10 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700"
                     />
                   </label>
                   {x.foto && <p className="mt-1 text-xs text-slate-500">Foto: {x.foto.name}</p>}

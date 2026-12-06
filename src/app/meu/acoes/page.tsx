@@ -49,7 +49,7 @@ export default async function MinhasAcoes({ searchParams }: Props) {
               <p className="mt-1 text-xs text-slate-500">Para enviar, escreva o que fez ou anexe uma foto (pelo menos um dos dois).</p>
               <label className="mt-2 block text-xs text-slate-600">
                 Foto
-                <input name="foto" type="file" accept="image/*" capture="environment" className="mt-1 block text-xs" />
+                <input name="foto" type="file" accept="image/*" capture="environment" className="mt-1 block w-full text-xs file:mr-3 file:min-h-10 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700" />
               </label>
               <button className="btn mt-3 w-full py-3">Concluí, enviar para validação</button>
             </form>

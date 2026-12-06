@@ -75,7 +75,7 @@ export default async function EventosPage({ searchParams }: Props) {
             {setores.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </label>
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <button className="btn">Consultar</button>
           <a href={`/app/eventos/exportar?${query()}`} className="btn-ghost" download>Exportar</a>
         </div>

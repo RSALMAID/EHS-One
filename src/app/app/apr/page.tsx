@@ -98,7 +98,7 @@ export default async function AprsPage({ searchParams }: Props) {
             {Object.entries(STATUS_APR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         </label>
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <button className="btn">Consultar</button>
           <a href={`/app/apr/exportar?${query()}`} className="btn-ghost" download>Exportar</a>
         </div>

@@ -210,7 +210,7 @@ export default async function AtividadePage({ params, searchParams }: Props) {
         <summary className="cursor-pointer text-emerald-700">Ver a matriz {matriz.size}x{matriz.size} da empresa</summary>
         <div className="mt-2"><MatrizRisco matriz={matriz} severidade={r?.severity} probabilidade={r?.probability} /></div>
       </details>
-      <div className="flex items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <button className="btn">Salvar risco</button>
         {r && <Link href={`/app/pgr/atividade/${id}`} className="btn-ghost">Cancelar</Link>}
       </div>

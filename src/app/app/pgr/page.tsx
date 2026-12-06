@@ -42,7 +42,7 @@ export default async function PgrPage({ searchParams }: Props) {
             Setor → processo → atividade → riscos. Cada risco avaliado entra no Inventário.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href="/app/pgr/mapa" className="btn-ghost">Mapa de riscos</Link>
           <Link href="/app/pgr/inventario" className="btn-ghost">Inventário de riscos</Link>
           <Link href="/app/pgr/matriz" className="btn-ghost">Matriz {matriz.size}x{matriz.size}</Link>
@@ -94,7 +94,7 @@ export default async function PgrPage({ searchParams }: Props) {
                           {ativs.map((a) => {
                             const r = resumo(a.id);
                             return (
-                              <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
+                              <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
                                 <Link href={`/app/pgr/atividade/${a.id}`} className="text-emerald-700 underline">
                                   {a.name}
                                 </Link>

@@ -27,9 +27,11 @@ export function checkSupabaseEnv(): SupabaseEnvCheck {
     const withProtocol = /^[a-z]+:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     try {
       const parsed = new URL(withProtocol);
-      if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") {
+      // Banco local de teste (supabase start ou testes de tela): http em localhost ou 127.0.0.1.
+      const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+      if (parsed.protocol !== "https:" && !local) {
         problems.push("NEXT_PUBLIC_SUPABASE_URL precisa começar com https://.");
-      } else if (!parsed.hostname.includes(".")) {
+      } else if (!local && !parsed.hostname.includes(".")) {
         problems.push("NEXT_PUBLIC_SUPABASE_URL não parece um endereço (ex.: https://xxxx.supabase.co).");
       } else {
         url = parsed.origin;

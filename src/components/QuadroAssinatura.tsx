@@ -84,7 +84,7 @@ export function QuadroAssinatura({ nome = "imagem" }: { nome?: string }) {
           </span>
         )}
       </div>
-      <button type="button" onClick={limpar} className="mt-1 inline-flex items-center gap-1 text-xs text-slate-600 hover:underline">
+      <button type="button" onClick={limpar} className="mt-1 -ml-2 inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm text-slate-600 hover:bg-slate-100 hover:underline">
         <Eraser className="size-3.5" /> Limpar
       </button>
       <input type="hidden" name={nome} value={imagem} />

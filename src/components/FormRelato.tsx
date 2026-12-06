@@ -119,7 +119,7 @@ export function FormRelato({
       </label>
       <label className={celular ? "" : "sm:col-span-2"}>
         Fotos (opcional)
-        <input name="fotos" type="file" accept="image/*" multiple className="mt-1 block text-xs" />
+        <input name="fotos" type="file" accept="image/*" multiple className="mt-1 block w-full text-xs file:mr-3 file:min-h-10 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700" />
       </label>
       {celular && (
         <label className="flex items-center gap-2">
