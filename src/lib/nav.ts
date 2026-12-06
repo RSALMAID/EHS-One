@@ -2,6 +2,7 @@ import {
   BriefcaseBusiness,
   Building2,
   ChartColumn,
+  Clock,
   History,
   ClipboardCheck,
   CreditCard,
@@ -69,6 +70,7 @@ export const NAV: NavGroup[] = [
     title: "Gestão",
     items: [
       { label: "Painel de indicadores", href: "/painel", phase: "MVP", module: "dashboard", icon: ChartColumn },
+      { label: "Horas trabalhadas (HHT)", href: "/app/hht", phase: "MVP", module: "dashboard", icon: Clock },
       { label: "Plano e módulos", href: "/app/plano", phase: "MVP", icon: CreditCard },
     ],
   },
