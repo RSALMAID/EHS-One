@@ -1,8 +1,9 @@
 // EHS One · service worker do Meu EHS
 // Guarda a última versão de cada página do Meu EHS para abrir sem internet.
 // Só mexe em GET; formulários e server actions passam direto.
-const VERSAO = "v1";
-const PAGINAS = "meu-paginas";
+// Trocar a VERSAO apaga o que ficou guardado da versão anterior (inclusive telas de módulos retirados).
+const VERSAO = "v2";
+const PAGINAS = `meu-paginas-${VERSAO}`;
 const ESTATICOS = `estaticos-${VERSAO}`;
 const OFFLINE = "/offline";
 
@@ -14,7 +15,13 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((nomes) => Promise.all(nomes.filter((n) => n.startsWith("estaticos-") && n !== ESTATICOS).map((n) => caches.delete(n))))
+      .then((nomes) =>
+        Promise.all(
+          nomes
+            .filter((n) => (n.startsWith("estaticos-") && n !== ESTATICOS) || (n.startsWith("meu-paginas") && n !== PAGINAS))
+            .map((n) => caches.delete(n)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });

@@ -67,7 +67,7 @@ export default async function TodasAcoesPage({ searchParams }: Props) {
         </label>
         <label>Prazo de<input name="de" type="date" defaultValue={f.de} className="input mt-1" /></label>
         <label>até<input name="ate" type="date" defaultValue={f.ate} className="input mt-1" /></label>
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <button className="btn">Consultar</button>
           <a href={`/app/acoes/exportar?${query()}`} className="btn-ghost" download>Exportar</a>
         </div>

@@ -142,5 +142,8 @@ function avisar() {
 
 /** Apaga as páginas guardadas (ao sair do sistema). */
 export async function limparPaginasGuardadas() {
-  if ("caches" in window) await caches.delete("meu-paginas");
+  if (!("caches" in window)) return;
+  // Todas as versões ("meu-paginas", "meu-paginas-v2"…): nada do usuário fica no celular depois de sair.
+  const nomes = await caches.keys();
+  await Promise.all(nomes.filter((n) => n.startsWith("meu-paginas")).map((n) => caches.delete(n)));
 }
