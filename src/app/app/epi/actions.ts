@@ -63,6 +63,12 @@ export async function salvarItem(formData: FormData) {
   let { error } = await supabase.from("ppe_items").update({ ...base, ...dadosNovos(formData) }).eq("id", id);
   if (faltaColuna(error)) ({ error } = await supabase.from("ppe_items").update(base).eq("id", id));
   seErro(path, error);
+  // Estoque mínimo (SQL 0061): gravado à parte; sem o SQL, o campo é ignorado.
+  if (formData.has("minimo")) {
+    const t = String(formData.get("minimo") ?? "").trim();
+    const n = Number(t);
+    await supabase.from("ppe_items").update({ min_stock: t && Number.isInteger(n) && n >= 0 ? n : null }).eq("id", id);
+  }
   revalidatePath(path);
 }
 

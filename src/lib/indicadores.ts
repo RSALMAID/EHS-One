@@ -3,34 +3,84 @@ import { createClient } from "./supabase/server";
 
 export const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
+const MILHAO = 1_000_000;
+
+/** TF = acidentes com lesão × 1.000.000 ÷ HHT; TG = (dias perdidos + debitados) × 1.000.000 ÷ HHT (NBR 14280). */
+export const taxa = (n: number, hht: number | null) => (hht ? (n * MILHAO) / hht : null);
+export const fmt = (n: number | null, casas = 2) =>
+  n === null ? "—" : n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+/** Percentual inteiro; sem base, null. */
+export const pct = (parte: number, todo: number) => (todo ? Math.round((parte / todo) * 100) : null);
+
 export type Mes = {
   mes: number; // 0 a 11
+  hht: number | null; // horas trabalhadas lançadas (null = sem lançamento ou filtro por setor)
+  trabalhadores: number | null;
   eventos: number; // todos os eventos (acidentes, incidentes, quase acidentes, ambientais)
   desvios: number;
   comLesao: number; // acidentes com e sem afastamento
   comAfastamento: number;
   dias: number; // perdidos + debitados
+  tf: number | null;
+  tg: number | null;
 };
 
 export type FiltroPainel = { unidade?: string | null; setor?: string | null };
 
+export type BlocoEventos = { abertos: number; emInvestigacao: number; investigacaoAtrasada: number };
+export type BlocoAcoes = {
+  abertas: number;
+  atrasadas: number;
+  concluidasNoAno: number;
+  aguardandoValidacao?: number;
+  reprogramadas?: number;
+  noPrazo?: number;
+  eficaciaPendente?: number;
+  eficaciaVencida?: number;
+  eficazes?: number;
+  naoEficazes?: number;
+  porOrigem?: { ocorrencia: number; inspecao: number; pgr: number };
+};
+export type BlocoPgr = {
+  tamanho: number;
+  total: number;
+  reavaliar: number;
+  porSituacao: Record<string, number>;
+  porFaixa: { nome: string; n: number }[];
+};
+export type BlocoAprPt = {
+  aprAno: number;
+  aprPorSituacao: Record<string, number>;
+  aprEmExecucao: number;
+  aprEmRevisao: number;
+  ptAno: number;
+  ptPorSituacao: Record<string, number>;
+  ptLiberadas: number;
+  ptSuspensas: number;
+};
+export type BlocoEpi = { entregasAno: number; unidadesAno: number; itens: number; caVencido: number; caVence30: number; estoqueBaixo: number };
+
 type Rpc = {
-  meses: { mes: number; eventos: number; desvios: number; comLesao: number; comAfastamento: number; dias: number }[];
+  versao?: number;
+  meses: { mes: number; hht?: number | string | null; trabalhadores?: number | null; eventos: number; desvios: number; comLesao: number; comAfastamento: number; dias: number }[];
   porTipo: Record<string, number> | null;
-  acoes: { abertas: number; atrasadas: number; concluidasNoAno: number };
-  /** Só vem com o módulo Checklists digitais ligado e a 0053 no banco. */
+  eventos?: BlocoEventos | null;
+  acoes: BlocoAcoes | null;
+  pgr?: BlocoPgr | null;
+  aprPt?: BlocoAprPt | null;
+  epi?: BlocoEpi | null;
+  /** Do SQL 0061 (antes, consulta direta). */
   inspecoes?: { concluidas: number; conformes: number; naoConformidades: number; porMes: [number, number][] } | null;
 };
 
 /** % de atendimento = Sim ÷ (Sim + Não); sem respostas aplicáveis, null. */
-const atendimento = (sim: number, nao: number) => (sim + nao ? Math.round((sim / (sim + nao)) * 100) : null);
+const atendimento = (sim: number, nao: number) => pct(sim, sim + nao);
 
 /**
  * Tudo o que o Painel mostra para um ano, com filtro opcional de unidade ou setor.
- * Usa a função do banco painel_indicadores (0021), que também atende o perfil Executivo.
- * Se o banco ainda não tem a 0021, cai nas consultas diretas (sem filtro).
- * Na V1 o painel não usa HHT nem DDS (módulos retirados). Checklists (0053) vêm de consulta direta,
- * só com o módulo ligado: o banco esconde os dados sem o módulo, e o perfil Executivo não os vê.
+ * Usa a função do banco painel_indicadores: desde o SQL 0061 ela calcula todos os blocos (PGR, APR e PT, EPI,
+ * eventos, ações, checklists e horas trabalhadas) e só devolve os blocos dos módulos liberados.
+ * Com a função antiga (antes do 0061), os blocos novos ficam vazios e os checklists vêm de consulta direta.
  */
 export async function indicadores(orgId: string, ano: number, filtro: FiltroPainel = {}) {
   const supabase = await createClient();
@@ -42,7 +92,7 @@ export async function indicadores(orgId: string, ano: number, filtro: FiltroPain
   });
   if (!error && data) {
     const r = montar(data as Rpc);
-    return { ...r, inspecoes: r.inspecoes ?? (await checklistsDireto(orgId, ano, filtro)) };
+    return r.completo ? r : { ...r, inspecoes: r.inspecoes ?? (await checklistsDireto(orgId, ano, filtro)) };
   }
   if (error && !["PGRST202", "42883"].includes(error.code ?? "")) {
     console.error("painel_indicadores falhou:", error);
@@ -52,22 +102,34 @@ export async function indicadores(orgId: string, ano: number, filtro: FiltroPain
 
 function totais(meses: Mes[]) {
   const soma = (f: (m: Mes) => number) => meses.reduce((s, m) => s + f(m), 0);
+  const hht = soma((m) => m.hht ?? 0) || null;
   return {
+    hht,
     comLesao: soma((m) => m.comLesao),
     comAfastamento: soma((m) => m.comAfastamento),
     dias: soma((m) => m.dias),
+    // Meses com acidente ou dias, mas sem horas lançadas, ficam fora da taxa: a tela avisa.
+    mesesSemHht: meses.filter((m) => m.hht === null && (m.comLesao > 0 || m.dias > 0)).length,
   };
 }
 
 function montar(r: Rpc) {
-  const meses: Mes[] = r.meses.map((m) => ({
-    mes: m.mes,
-    eventos: m.eventos,
-    desvios: m.desvios,
-    comLesao: m.comLesao,
-    comAfastamento: m.comAfastamento,
-    dias: m.dias,
-  }));
+  const meses: Mes[] = r.meses.map((m) => {
+    const hht = m.hht === null || m.hht === undefined ? null : Number(m.hht);
+    return {
+      mes: m.mes,
+      hht,
+      trabalhadores: m.trabalhadores ?? null,
+      eventos: m.eventos,
+      desvios: m.desvios,
+      comLesao: m.comLesao,
+      comAfastamento: m.comAfastamento,
+      dias: m.dias,
+      tf: taxa(m.comLesao, hht),
+      tg: taxa(m.dias, hht),
+    };
+  });
+  const total = totais(meses);
   const i = r.inspecoes;
   const inspecoes = i
     ? {
@@ -77,7 +139,21 @@ function montar(r: Rpc) {
         atendimentoMes: i.porMes.map(([sim, nao]) => atendimento(sim, nao)),
       }
     : null;
-  return { meses, total: totais(meses), porTipo: r.porTipo ?? {}, acoes: r.acoes, inspecoes };
+  return {
+    completo: (r.versao ?? 0) >= 61,
+    meses,
+    total,
+    tf: taxa(total.comLesao, total.hht),
+    tg: taxa(total.dias, total.hht),
+    porTipo: r.porTipo ?? {},
+    temEventos: r.versao ? r.porTipo !== null : true,
+    eventos: r.eventos ?? null,
+    acoes: r.acoes ?? null,
+    pgr: r.pgr ?? null,
+    aprPt: r.aprPt ?? null,
+    epi: r.epi ?? null,
+    inspecoes,
+  };
 }
 
 export type Indicadores = Awaited<ReturnType<typeof indicadores>>;
@@ -90,7 +166,7 @@ export async function filtrosPainel(orgId: string) {
   return { unidades: f?.unidades ?? [], setores: f?.setores ?? [] };
 }
 
-/** Consultas diretas (antes da 0021). Cada consulta respeita a RLS (só a equipe vê). */
+/** Consultas diretas (banco sem a função do painel). Cada consulta respeita a RLS (só a equipe vê). */
 async function indicadoresDireto(orgId: string, ano: number) {
   const supabase = await createClient();
   const ini = `${ano}-01-01`;
@@ -106,7 +182,18 @@ async function indicadoresDireto(orgId: string, ano: number) {
     supabase.from("actions").select("status, due_date, closed_at").eq("organization_id", orgId),
   ]);
 
-  const meses: Mes[] = MESES.map((_, mes) => ({ mes, eventos: 0, desvios: 0, comLesao: 0, comAfastamento: 0, dias: 0 }));
+  const meses: Mes[] = MESES.map((_, mes) => ({
+    mes,
+    hht: null,
+    trabalhadores: null,
+    eventos: 0,
+    desvios: 0,
+    comLesao: 0,
+    comAfastamento: 0,
+    dias: 0,
+    tf: null,
+    tg: null,
+  }));
   const porTipo: Record<string, number> = {};
   for (const e of eventos ?? []) {
     porTipo[e.kind] = (porTipo[e.kind] ?? 0) + 1;
@@ -129,7 +216,21 @@ async function indicadoresDireto(orgId: string, ano: number) {
     concluidasNoAno: lista.filter((a) => a.status === "concluida" && a.closed_at?.startsWith(String(ano))).length,
   };
 
-  return { meses, total: totais(meses), porTipo, acoes: acoesResumo, inspecoes: null };
+  return {
+    completo: false,
+    meses,
+    total: totais(meses),
+    tf: null,
+    tg: null,
+    porTipo,
+    temEventos: true,
+    eventos: null,
+    acoes: acoesResumo as BlocoAcoes | null,
+    pgr: null,
+    aprPt: null,
+    epi: null,
+    inspecoes: null,
+  };
 }
 
 /**

@@ -2,11 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hoje } from "@/lib/datas";
 import { TIPOS_EVENTO } from "@/lib/eventos";
 import { STATUS_ACAO } from "@/lib/acoes";
-import { indicadores, MESES } from "@/lib/indicadores";
+import { STATUS_APR, STATUS_PT } from "@/lib/apr";
+import { indicadores, MESES, pct, type Indicadores } from "@/lib/indicadores";
+import { SITUACAO_RISCO } from "@/lib/matriz";
 import { liberado, modulosLiberados } from "@/lib/modulos";
 import { ehEquipe, requireOrg, vePainel } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
-import { planilhaXlsx } from "@/lib/xlsx";
+import { pastaXlsx, planilhaXlsx, type Celula } from "@/lib/xlsx";
 import { registrarAcesso } from "@/lib/acessos";
 
 /** CSV com ";" e BOM, que o Excel em português abre direto com acentos. */
@@ -99,18 +101,19 @@ export async function GET(req: NextRequest) {
     ];
   } else {
     const d = await indicadores(org.id, ano, { unidade: sp.get("unidade"), setor: sp.get("setor") });
-    linhas = [
-      ["Mês", "Eventos", "Desvios", "Acidentes com lesão", "Com afastamento", "Dias perdidos + debitados"],
-      ...d.meses.map((m) => [`${MESES[m.mes]}/${ano}`, m.eventos, m.desvios, m.comLesao, m.comAfastamento, m.dias]),
-      [
-        `Total ${ano}`,
-        d.meses.reduce((s, m) => s + m.eventos, 0),
-        d.meses.reduce((s, m) => s + m.desvios, 0),
-        d.total.comLesao,
-        d.total.comAfastamento,
-        d.total.dias,
-      ],
-    ];
+    linhas = mesAMes(d, ano);
+    if (formato === "xlsx") {
+      // Uma aba por bloco do painel (só os blocos dos módulos liberados).
+      const abas = [{ nome: "Mês a mês", linhas }, ...blocos(d, ano)];
+      await registrarAcesso(org.id, "exportacao", { o: `Painel: indicadores ${ano}`, linhas: linhas.length - 1 });
+      return new NextResponse(Buffer.from(pastaXlsx(abas)), {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="ehs-one-indicadores-${ano}.xlsx"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
   }
 
   await registrarAcesso(org.id, "exportacao", { o: `Painel: ${tipo} ${ano}`, linhas: linhas.length - 1 });
@@ -130,4 +133,122 @@ export async function GET(req: NextRequest) {
       "Cache-Control": "no-store",
     },
   });
+}
+
+const n2 = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
+
+/** Eventos, horas e taxas mês a mês (TF e TG pela NBR 14280). */
+function mesAMes(d: Indicadores, ano: number): Celula[][] {
+  return [
+    ["Mês", "Eventos", "Desvios", "Acidentes com lesão", "Com afastamento", "Dias perdidos + debitados", "Horas trabalhadas", "TF", "TG"],
+    ...d.meses.map((m) => [`${MESES[m.mes]}/${ano}`, m.eventos, m.desvios, m.comLesao, m.comAfastamento, m.dias, m.hht, n2(m.tf), n2(m.tg)]),
+    [
+      `Total ${ano}`,
+      d.meses.reduce((s, m) => s + m.eventos, 0),
+      d.meses.reduce((s, m) => s + m.desvios, 0),
+      d.total.comLesao,
+      d.total.comAfastamento,
+      d.total.dias,
+      d.total.hht,
+      n2(d.tf),
+      n2(d.tg),
+    ],
+  ];
+}
+
+/** Abas dos blocos: indicador e valor. */
+function blocos(d: Indicadores, ano: number) {
+  const abas: { nome: string; linhas: Celula[][] }[] = [];
+  const cab: Celula[] = ["Indicador", "Valor"];
+  if (d.eventos) {
+    abas.push({
+      nome: "Eventos",
+      linhas: [
+        cab,
+        ["Eventos em aberto", d.eventos.abertos],
+        ["Em análise ou investigação", d.eventos.emInvestigacao],
+        ["Investigação fora do prazo", d.eventos.investigacaoAtrasada],
+        ...Object.entries(d.porTipo).map(([k, n]): Celula[] => [`${TIPOS_EVENTO[k]?.nome ?? k} em ${ano}`, n]),
+      ],
+    });
+  }
+  const a = d.acoes;
+  if (a) {
+    abas.push({
+      nome: "Plano de ação",
+      linhas: [
+        cab,
+        ["Em aberto", a.abertas],
+        ["Atrasadas", a.atrasadas],
+        ["Aguardando validação", a.aguardandoValidacao],
+        ["Em aberto com prazo reprogramado", a.reprogramadas],
+        [`Concluídas em ${ano}`, a.concluidasNoAno],
+        [`Concluídas no prazo em ${ano} (%)`, a.noPrazo === undefined ? null : pct(a.noPrazo, a.concluidasNoAno)],
+        ["Eficácia a verificar", a.eficaciaPendente],
+        ["Eficácia vencida", a.eficaciaVencida],
+        [`Eficazes em ${ano}`, a.eficazes],
+        [`Não eficazes em ${ano}`, a.naoEficazes],
+        ["Em aberto de eventos", a.porOrigem?.ocorrencia],
+        ["Em aberto de checklists", a.porOrigem?.inspecao],
+        ["Em aberto do PGR", a.porOrigem?.pgr],
+      ],
+    });
+  }
+  if (d.pgr) {
+    abas.push({
+      nome: "PGR",
+      linhas: [
+        cab,
+        ["Matriz", `${d.pgr.tamanho}x${d.pgr.tamanho}`],
+        ["Riscos (sem os eliminados)", d.pgr.total],
+        ...d.pgr.porFaixa.map((f): Celula[] => [`Risco ${f.nome.toLowerCase()}`, f.n]),
+        ["A reavaliar (matriz mudou)", d.pgr.reavaliar],
+        ...Object.entries(d.pgr.porSituacao).map(([k, n]): Celula[] => [`Situação: ${SITUACAO_RISCO[k] ?? k}`, n]),
+      ],
+    });
+  }
+  if (d.aprPt) {
+    const x = d.aprPt;
+    abas.push({
+      nome: "APR e PT",
+      linhas: [
+        cab,
+        ["APR em execução agora", x.aprEmExecucao],
+        ["APR em revisão", x.aprEmRevisao],
+        [`APR de ${ano}`, x.aprAno],
+        ...Object.entries(x.aprPorSituacao).map(([k, n]): Celula[] => [`APR ${ano}: ${STATUS_APR[k] ?? k}`, n]),
+        ["PT liberadas agora", x.ptLiberadas],
+        ["PT suspensas", x.ptSuspensas],
+        [`PT de ${ano}`, x.ptAno],
+        ...Object.entries(x.ptPorSituacao).map(([k, n]): Celula[] => [`PT ${ano}: ${STATUS_PT[k] ?? k}`, n]),
+      ],
+    });
+  }
+  if (d.epi) {
+    abas.push({
+      nome: "EPI",
+      linhas: [
+        cab,
+        [`Entregas em ${ano}`, d.epi.entregasAno],
+        [`Unidades entregues em ${ano}`, d.epi.unidadesAno],
+        ["EPIs ativos no cadastro", d.epi.itens],
+        ["CA vencido, suspenso ou cancelado", d.epi.caVencido],
+        ["CA vence em 30 dias", d.epi.caVence30],
+        ["Estoque baixo", d.epi.estoqueBaixo],
+      ],
+    });
+  }
+  if (d.inspecoes) {
+    abas.push({
+      nome: "Checklists",
+      linhas: [
+        cab,
+        [`Atendimento em ${ano} (%)`, d.inspecoes.atendimento],
+        ["Concluídos", d.inspecoes.concluidas],
+        ["Respostas Não", d.inspecoes.naoConformidades],
+        ...d.inspecoes.atendimentoMes.map((v, i): Celula[] => [`Atendimento ${MESES[i]}/${ano} (%)`, v]),
+      ],
+    });
+  }
+  return abas;
 }

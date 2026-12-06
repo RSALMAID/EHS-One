@@ -85,6 +85,10 @@ export default async function EpiItemPage({ params, searchParams }: Props) {
       .limit(20),
     extrasDasEntregas(supabase, linhas.map((e) => e.id)),
   ]);
+  // Estoque mínimo (SQL 0061), lido à parte: sem o SQL o campo não aparece.
+  const { data: minimoItem, error: erroMinimo } = await supabase.from("ppe_items").select("min_stock").eq("id", id).maybeSingle();
+  const temMinimo = !erroMinimo;
+  const minimo = (minimoItem as { min_stock: number | null } | null)?.min_stock ?? null;
   const x = (extraItem ?? null) as Extra | null;
   const novos = x !== null;
   const marcados = new Set((obrigatorios ?? []).map((o) => o.job_role_id));
@@ -144,6 +148,13 @@ export default async function EpiItemPage({ params, searchParams }: Props) {
           Trocar a cada (dias)
           <input name="troca" type="number" min={1} defaultValue={item.replacement_days ?? ""} className="input mt-1" />
         </label>
+        {temMinimo && (
+          <label className="text-sm">
+            Estoque mínimo
+            <input name="minimo" type="number" min={0} defaultValue={minimo ?? ""} className="input mt-1" placeholder="Opcional" />
+            <span className="mt-1 block text-xs text-slate-500">Abaixo disso, o painel avisa estoque baixo.</span>
+          </label>
+        )}
         {novos && (
           <>
             <label className="text-sm">
