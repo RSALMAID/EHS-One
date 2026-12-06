@@ -6,13 +6,26 @@
  */
 export const ACESSO_COOKIE = "ehs_acesso";
 
+/**
+ * Deixa o código num formato único antes de comparar, para que pequenas diferenças
+ * não travem quem digitou certo: aspas em volta (coladas junto na Vercel), espaços
+ * e quebras de linha em qualquer lugar (inclusive espaço "invisível"), letras
+ * maiúsculas/minúsculas (o celular costuma pôr a primeira em maiúscula) e acentos
+ * escritos de jeitos diferentes pelo teclado.
+ */
+export function normalizarCodigo(codigo: string): string {
+  let c = codigo.normalize("NFKC").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "");
+  while (c.length >= 2 && /^["'`“”‘’]/.test(c) && /["'`“”‘’]$/.test(c)) c = c.slice(1, -1);
+  return c.toLocaleLowerCase("pt-BR");
+}
+
 export function codigoAcesso(): string | null {
-  const codigo = (process.env.CODIGO_ACESSO ?? "").trim();
+  const codigo = normalizarCodigo(process.env.CODIGO_ACESSO ?? "");
   return codigo || null;
 }
 
 export async function hashCodigo(codigo: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`ehs-one:${codigo.trim()}`);
+  const bytes = new TextEncoder().encode(`ehs-one:v2:${normalizarCodigo(codigo)}`);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
