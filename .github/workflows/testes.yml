@@ -1,0 +1,88 @@
+# EHS One · testes automáticos a cada PR (Etapa 14).
+# Tudo roda num banco Postgres descartável da própria máquina do GitHub, com dados fictícios.
+# Nunca usa o Supabase real nem segredos: não há chaves neste arquivo.
+name: Testes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      POSTGREST_BIN: ${{ github.workspace }}/.ferramentas/postgrest
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Tipos e lint
+        run: |
+          npx tsc --noEmit
+          npx eslint src
+
+      - name: Testes de unidade (Vitest)
+        run: npm test
+
+      - name: Cliente do Postgres
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Testes do banco (migrações + regras de acesso)
+        run: npm run test:banco
+
+      - name: Baixar PostgREST (API do banco, só para o teste)
+        run: |
+          mkdir -p .ferramentas
+          curl -sSL https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz | tar -xJ -C .ferramentas
+          .ferramentas/postgrest --version
+
+      - name: Navegador dos testes de fluxo
+        run: npx playwright install --with-deps chromium
+
+      - name: Subir o ambiente de teste (banco fictício + sistema)
+        run: bash e2e/ambiente/subir.sh
+
+      - name: Testes de fluxo (Playwright)
+        run: npx playwright test
+
+      - name: Guardar relatório e prints das falhas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-testes
+          path: |
+            e2e/relatorio/
+            test-results/
+            /tmp/ehs-e2e/*.log
+          retention-days: 7

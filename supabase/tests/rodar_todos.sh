@@ -6,6 +6,9 @@
 set -u
 cd "$(dirname "$0")/../.."
 db="${1:-ehs_teste}"
+# Os testes comparam com current_date; o sistema conta o dia no horário de Brasília.
+# Sem isto, entre 21h e meia-noite (já é amanhã em UTC) alguns testes falhavam à toa.
+export PGTZ="${PGTZ:-America/Sao_Paulo}"
 dropdb --if-exists "$db" && createdb "$db" || exit 1
 psql -q -v ON_ERROR_STOP=1 -d "$db" -f supabase/tests/00_stub_supabase.sql >/dev/null || exit 1
 for f in $(ls supabase/migrations/*.sql | grep -v reverter | sort); do
