@@ -27,6 +27,10 @@ alter role authenticator login password 'e2e' noinherit;
 grant anon, authenticated, service_role to authenticator;
 SQL
 psql -q -v ON_ERROR_STOP=1 -d "$db" -f e2e/ambiente/dados.sql >/dev/null
+# A empresa de demonstração (Etapa 15) entra junto: assim cada PR confere que o SQL da demo ainda roda.
+sed 's/TROQUE-ESTA-SENHA/senha-da-demo-local/' supabase/demo/demo_1_empresa.sql | psql -q -v ON_ERROR_STOP=1 -d "$db" >/dev/null 2>"$log/demo.err" \
+  && psql -q -v ON_ERROR_STOP=1 -d "$db" -f supabase/demo/demo_2_operacao.sql >/dev/null 2>>"$log/demo.err" \
+  || { echo "ERRO no SQL da demo"; tail -3 "$log/demo.err"; exit 1; }
 
 echo "2/3 PostgREST e gateway de login"
 cat > "$log/pgrst.conf" <<CONF

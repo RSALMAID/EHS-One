@@ -19,6 +19,23 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz default now()
 );
+-- Colunas que o Supabase tem e que o SQL da demo preenche (supabase/demo/demo_1_empresa.sql).
+alter table auth.users
+  add column if not exists instance_id uuid, add column if not exists aud text,
+  add column if not exists role text, add column if not exists encrypted_password text,
+  add column if not exists email_confirmed_at timestamptz, add column if not exists raw_app_meta_data jsonb,
+  add column if not exists updated_at timestamptz, add column if not exists confirmation_token text,
+  add column if not exists recovery_token text, add column if not exists email_change_token_new text,
+  add column if not exists email_change text, add column if not exists email_change_token_current text,
+  add column if not exists phone_change text, add column if not exists phone_change_token text,
+  add column if not exists reauthentication_token text;
+create table if not exists auth.identities (
+  id uuid primary key default gen_random_uuid(),
+  provider_id text not null, user_id uuid not null references auth.users(id) on delete cascade,
+  identity_data jsonb not null, provider text not null,
+  last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz,
+  unique (provider_id, provider)
+);
 
 -- O usuário "logado" vem de request.jwt.claim.sub, como no Supabase.
 create or replace function auth.uid() returns uuid language sql stable as $$

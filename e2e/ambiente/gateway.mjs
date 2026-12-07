@@ -12,6 +12,12 @@ const USUARIOS = {
   "auditor@demo.local": "00000000-0000-0000-0000-0000000000a5",
   "ehs-b@demo.local": "00000000-0000-0000-0000-0000000000b9",
   "ehs-c@demo.local": "00000000-0000-0000-0000-0000000000c9",
+  // Logins da empresa de demonstração (supabase/demo/demo_1_empresa.sql e demo_2_operacao.sql)
+  "ehs.demo@example.com": "de000000-0000-4000-a000-0000000000a1",
+  "gestor.demo@example.com": "de000000-0000-4000-a000-0000000000a2",
+  "trabalhador.demo@example.com": "de000000-0000-4000-a000-0000000000a3",
+  "executivo.demo@example.com": "de000000-0000-4000-a000-0000000000a4",
+  "auditor.demo@example.com": "de000000-0000-4000-a000-0000000000a5",
 };
 const b64 = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");
 export function jwt(payload) {
