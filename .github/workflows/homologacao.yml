@@ -1,0 +1,38 @@
+# EHS One · botão "Montar homologação": roda as migrações que faltam e recria a demo no banco de HOMOLOGAÇÃO.
+# Só roda quando alguém aperta o botão (Actions › Montar homologação › Run workflow). Nunca roda em PR.
+# Usa os segredos HOMOLOG_DB_URL e HOMOLOG_DEMO_SENHA; o script recusa a conexão dos projetos oficiais.
+name: Montar homologação
+
+on:
+  workflow_dispatch:
+    inputs:
+      recriar_demo:
+        description: "Recriar a empresa de demonstração depois das migrações?"
+        type: choice
+        options: ["sim", "nao"]
+        default: "sim"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homologacao
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cliente do Postgres
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Migrações e demo no banco de homologação
+        env:
+          HOMOLOG_DB_URL: ${{ secrets.HOMOLOG_DB_URL }}
+          HOMOLOG_DEMO_SENHA: ${{ secrets.HOMOLOG_DEMO_SENHA }}
+          PGTZ: America/Sao_Paulo
+          RECRIAR_DEMO: ${{ inputs.recriar_demo }}
+        run: |
+          set -o pipefail
+          bash supabase/homologacao/montar.sh "$RECRIAR_DEMO" | tee -a "$GITHUB_STEP_SUMMARY"
