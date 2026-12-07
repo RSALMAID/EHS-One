@@ -183,7 +183,7 @@ do $ass$ declare d record; begin
   end loop;
 end $ass$;
 
--- 9. Horas trabalhadas do ano (painel: TF e TG)
+-- 6. Horas trabalhadas do ano (painel: TF e TG)
 insert into public.hht_records (organization_id, month, workers_count, hours_worked, notes)
 select pg_temp.org(), make_date(extract(year from now())::int, m, 1), 48 + m % 3, (48 + m % 3) * 176, 'Folha de ponto (demonstração)'
 from generate_series(1, extract(month from now())::int) m;
