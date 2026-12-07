@@ -28,7 +28,7 @@ create function pg_temp.equipe(setor text, n int) returns uuid language sql stab
     and id not in (pg_temp.w(1), pg_temp.w(2), pg_temp.w(4), pg_temp.w(5), pg_temp.w(6), pg_temp.w(7))
   order by full_name offset n limit 1 $$;
 
--- 6. APR: 10 em situações diferentes
+-- 1. APR: 10 em situações diferentes
 create function pg_temp.perigos(presentes jsonb) returns jsonb language sql immutable as $$
   select jsonb_object_agg(k, coalesce(presentes -> k, '{"presente": false, "riscos": [], "controles": []}'::jsonb))
   from unnest(array['altura','eletrico','quente','confinado','movel','carga','quimico','mecanico','escavacao','ruido_calor',
@@ -104,7 +104,7 @@ select pg_temp.apr(10, 'Lixamento manual de peças soldadas', '2', 'Caldeiraria,
   jsonb_build_object('mecanico', pg_temp.p('projecao', 'ferramenta_adequada'), 'ruido_calor', pg_temp.p('ruido,vibracao', 'protecao_auditiva,revezamento')),
   array[3, 6, 10], null, 'expirada', interval '-20 hours');
 
--- 7. PT: 6, uma em cada situação
+-- 2. PT: 6, uma em cada situação
 create function pg_temp.pt(n int, tipo text, apr int, s text, local text, descr text, fim text) returns uuid language plpgsql as $$
 declare p uuid := pg_temp.id('pt' || n); t record;
 begin
@@ -149,7 +149,7 @@ select pg_temp.pt(4, 'altura', 1, '1', 'Ponte rolante da usinagem', 'Inspeção 
 select pg_temp.pt(5, 'icamento', 1, '1', 'Usinagem, célula 2', 'Içamento do cabeçote com talha', 'cancelada');
 select pg_temp.pt(6, 'geral', 2, '2', 'Caldeiraria', 'Montagem de andaime para a solda', 'expirada');
 
--- 8. Eventos (20) e ações (25)
+-- 3. Eventos (20) e ações (25)
 create function pg_temp.evento(k int, tipo text, dias int, s text, local text, descr text, imediata text, fim text,
   sev int, prob int, perdidos int, debitados int) returns uuid language plpgsql as $$
 declare e uuid := pg_temp.id('ev' || k);
