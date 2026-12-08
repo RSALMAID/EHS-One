@@ -37,7 +37,7 @@ test("gestor: APR, PT, eventos, ações, EPI e PGR da demo", async ({ page }) =>
   await entrar(page, "gestor.demo@example.com");
   await ver(page, "/app", "Metalúrgica Demonstração", "01-inicio");
   await ver(page, "/app/apr?aba=todas", "Troca de rolamento do torno CNC T-03", "02-apr-lista");
-  await ver(page, "/app/pt", "Inspeção do trilho da ponte rolante", "03-pt-lista");
+  await ver(page, "/app/pt?estado=todas", "Inspeção do trilho da ponte rolante", "03-pt-lista");
   await ver(page, "/app/eventos?estado=todos", "Empilhadeira passou rente a pedestre na faixa", "04-eventos");
   await ver(page, "/app/acoes/todas", "Instalar rodapé de 20 cm no mezanino", "05-acoes");
   await ver(page, "/app/epi", "Respirador semifacial com filtro químico", "06-epi");
