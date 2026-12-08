@@ -45,3 +45,5 @@ next-env.d.ts
 /test-results/
 /e2e/relatorio/
 /playwright-report/
+/e2e/relatorio-homologacao/
+/e2e/homologacao/prints/
