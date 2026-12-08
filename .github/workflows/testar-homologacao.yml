@@ -1,0 +1,40 @@
+# EHS One · botão "Testar homologação": testes de tela no SITE DE HOMOLOGAÇÃO com os logins da DEMO.
+# Só leem (não gravam). Guardam os prints como prova (Artifacts › prints-homologacao).
+name: Testar homologação
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HOMOLOG_URL: https://ehs-one-homolog.vercel.app
+      HOMOLOG_DEMO_SENHA: ${{ secrets.HOMOLOG_DEMO_SENHA }}
+      HOMOLOG_CODIGO_ACESSO: ${{ secrets.HOMOLOG_CODIGO_ACESSO }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Testes de tela no site de homologação
+        run: |
+          mkdir -p e2e/homologacao/prints
+          npx playwright test -c playwright.homologacao.config.ts
+      - name: Guardar prints e relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prints-homologacao
+          path: |
+            e2e/homologacao/prints/
+            e2e/relatorio-homologacao/
+            test-results/
+          retention-days: 30
