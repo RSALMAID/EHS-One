@@ -61,6 +61,14 @@ jobs:
       - name: Testes do banco (migrações + regras de acesso)
         run: npm run test:banco
 
+      - name: Botão de homologação (roda num banco local descartável)
+        run: |
+          createdb ehs_homolog_teste
+          psql -q -d ehs_homolog_teste -f supabase/tests/00_stub_supabase.sql >/dev/null
+          HOMOLOG_DB_URL=postgresql://postgres:postgres@127.0.0.1:5432/ehs_homolog_teste HOMOLOG_DEMO_SENHA=senha-local-de-teste \
+            bash supabase/homologacao/montar.sh sim
+          HOMOLOG_DB_URL=postgresql://postgres:postgres@127.0.0.1:5432/ehs_homolog_teste bash supabase/homologacao/montar.sh nao
+
       - name: Baixar PostgREST (API do banco, só para o teste)
         run: |
           mkdir -p .ferramentas
