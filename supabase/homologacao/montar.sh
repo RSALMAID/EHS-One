@@ -8,11 +8,35 @@ cd "$(dirname "$0")/../.."
 url="${HOMOLOG_DB_URL:?Falta o segredo HOMOLOG_DB_URL (conexão do banco de homologação).}"
 demo="${1:-sim}"
 
+# Arruma o endereço colado: tira espaços, aspas e quebras de linha; codifica símbolos da senha (@, #, /, ...).
+url=$(URL="$url" python3 - <<'PY'
+import os, sys, urllib.parse as u
+s = os.environ["URL"].strip().strip('"').strip("'").strip()
+if not (s.startswith("postgresql://") or s.startswith("postgres://")):
+    sys.exit("O segredo HOMOLOG_DB_URL precisa começar com postgresql:// (copie o endereço inteiro do Session pooler).")
+esquema, resto = s.split("://", 1)
+if "@" not in resto:
+    sys.exit("O segredo HOMOLOG_DB_URL está sem usuário e senha (falta a parte postgres.xxx:SENHA@).")
+cred, host = resto.rsplit("@", 1)
+if ":" not in cred:
+    sys.exit("O segredo HOMOLOG_DB_URL está sem a senha depois de postgres.xxx:")
+usuario, senha = cred.split(":", 1)
+if "[YOUR-PASSWORD]" in senha or senha.strip() == "":
+    sys.exit("No segredo HOMOLOG_DB_URL, troque [YOUR-PASSWORD] pela senha do banco (sem colchetes).")
+senha = u.quote(u.unquote(senha), safe="")
+print(f"{esquema}://{usuario}:{senha}@{host}")
+PY
+) || exit 1
+
 # Trava 1: nunca os projetos oficiais (EHS One e ErgoContexto).
 for ref in jbisdnithfyuqlhzdaya ervhmwoswvubsdylpxpl; do
   case "$url" in *"$ref"*) echo "PARADO: esta conexão é de um projeto oficial ($ref). Use só a do ehs-one-homolog."; exit 1;; esac
 done
 q() { psql "$url" -X -q -v ON_ERROR_STOP=1 "$@"; }
+if ! q -tAc "select 1" >/dev/null 2>/tmp/conexao.err; then
+  echo "PARADO: não consegui entrar no banco de homologação. Motivo:"; sed 's/postgres\.[a-z0-9]*/postgres.***/g' /tmp/conexao.err | head -3
+  exit 1
+fi
 
 # Trava 2: o banco precisa estar marcado como homologação. Na 1ª vez, só marca se não houver empresa real.
 marcado=$(q -tAc "select to_regclass('ops.ambiente') is not null and exists (select 1 from ops.ambiente where nome = 'homologacao')" 2>/dev/null || echo f)
